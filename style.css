@@ -144,18 +144,28 @@ button {
 }
 
 .brand-icon-symbol {
-  width: 44px;
-  height: 44px;
-  background: var(--color-pine);
+  height: 48px;
+  padding: 5px 12px;
+  background: #FAF4EA;
+  border: 1px solid rgba(28, 56, 43, 0.14);
   border-radius: var(--radius-md);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #FFF;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.35rem;
-  box-shadow: 0 4px 12px rgba(28, 56, 43, 0.2);
+  box-shadow: 0 4px 12px rgba(28, 56, 43, 0.1);
+  transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+}
+
+.brand-logo-wrap:hover .brand-icon-symbol {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(28, 56, 43, 0.16);
+}
+
+.brand-icon-symbol img {
+  height: 36px;
+  width: auto;
+  display: block;
+  object-fit: contain;
 }
 
 .brand-text-group {
@@ -1066,6 +1076,377 @@ button {
   height: 220px;
   display: block;
   border-radius: var(--radius-sm);
+}
+
+/* ==========================================================================
+   Phase 2: Online LINE Counseling Banner (350 THB / 1 Hr) & Cloud Sync Badge
+   ========================================================================== */
+.online-counseling-banner {
+  margin-top: 32px;
+  background: linear-gradient(135deg, #F3FAF5 0%, #FFFFFF 55%, #FDF6F3 100%);
+  border: 1.5px solid #B7E4C7;
+  border-radius: var(--radius-lg);
+  padding: 28px 32px;
+  box-shadow: 0 10px 30px rgba(27, 67, 50, 0.06);
+}
+
+.online-banner-badge {
+  display: inline-block;
+  background: #06C755;
+  color: #FFF;
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 4px 14px;
+  border-radius: var(--radius-full);
+  margin-bottom: 14px;
+}
+
+.online-banner-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.online-banner-copy h3 {
+  font-size: 1.35rem;
+  color: var(--color-pine);
+  margin-bottom: 10px;
+}
+
+.online-banner-copy p {
+  font-size: 0.96rem;
+  color: var(--color-text-body);
+  line-height: 1.7;
+  margin-bottom: 14px;
+}
+
+.online-banner-points {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.92rem;
+  color: var(--color-text-muted);
+}
+
+.online-banner-cta-box {
+  background: #FFF;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-md);
+  padding: 22px;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.online-price-tag {
+  margin-bottom: 16px;
+}
+
+.online-price-tag .price-amount {
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: #05963f;
+  line-height: 1;
+}
+
+.online-price-tag .price-unit {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  margin-top: 4px;
+}
+
+.online-cta-note {
+  display: block;
+  margin-top: 10px;
+  font-size: 0.78rem;
+  color: var(--color-text-light);
+}
+
+.cloud-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 5px 14px;
+  border-radius: var(--radius-full);
+  font-size: 0.82rem;
+  font-weight: 600;
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-surface-border);
+}
+
+.cloud-sync-badge.online {
+  background: #F0FAF3;
+  color: #15803D;
+  border-color: #BBF7D0;
+}
+
+.online-payment-notice {
+  margin-top: 10px;
+  padding: 10px 14px;
+  background: #F0FAF3;
+  border: 1px solid #86EFAC;
+  border-radius: var(--radius-sm);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: #14532D;
+}
+
+/* Floating AI Assistant Button (stacked above Floating LINE Button) */
+.floating-ai-btn {
+  position: fixed;
+  right: 24px;
+  bottom: 84px;
+  z-index: 900;
+  background: var(--color-pine);
+  color: #FFF;
+  border: 2px solid #FFF;
+  border-radius: var(--radius-full);
+  padding: 12px 20px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(27, 67, 50, 0.28);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.floating-ai-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(27, 67, 50, 0.36);
+}
+
+/* AI Chat & 1-Hour Online Counseling Modal */
+.ai-chat-modal-dialog {
+  max-width: 600px;
+  height: 82vh;
+  max-height: 700px;
+  overflow: hidden;
+}
+
+.ai-chat-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-bottom: 1px solid var(--color-surface-border);
+  background: var(--color-surface-alt);
+}
+
+.ai-chat-tab-btn {
+  padding: 12px 14px;
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.ai-chat-tab-btn.active {
+  color: var(--color-pine);
+  background: #FFF;
+  border-bottom-color: var(--color-pine);
+}
+
+.ai-tab-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: #FCFAF7;
+}
+
+.ai-quick-chips {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  background: #FFF;
+  border-bottom: 1px solid var(--color-surface-border);
+}
+
+.ai-chip-btn {
+  white-space: nowrap;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-surface-border);
+  background: var(--color-surface-alt);
+  color: var(--color-pine);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ai-chip-btn:hover {
+  background: #E8F5EC;
+  border-color: #86EFAC;
+}
+
+.ai-chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-msg-bubble {
+  max-width: 86%;
+  padding: 11px 15px;
+  border-radius: 16px;
+  font-size: 0.92rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ai-msg-bubble.assistant {
+  align-self: flex-start;
+  background: #FFF;
+  color: var(--color-text-body);
+  border: 1px solid var(--color-surface-border);
+  border-bottom-left-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.ai-msg-bubble.user {
+  align-self: flex-end;
+  background: var(--color-pine);
+  color: #FFF;
+  border-bottom-right-radius: 4px;
+}
+
+.ai-created-booking-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #F0FAF3;
+  border-top: 1px solid #86EFAC;
+}
+
+.ai-created-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.82rem;
+  color: #14532D;
+}
+
+.ai-chat-input-bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #FFF;
+  border-top: 1px solid var(--color-surface-border);
+}
+
+.btn-ai-send {
+  background: var(--color-pine);
+  color: #FFF;
+  border: none;
+  border-radius: var(--radius-md);
+  padding: 0 20px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-ai-send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.counseling-code-bar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #FFF;
+  border-bottom: 1px solid var(--color-surface-border);
+}
+
+.counseling-status-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #FFF9F5;
+  border-bottom: 1px solid var(--color-surface-border);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.counseling-status-box.active {
+  background: #F0FAF3;
+  border-bottom-color: #86EFAC;
+  color: #14532D;
+}
+
+.counseling-timer-badge {
+  background: #15803D;
+  color: #FFF;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.counseling-payment-actions {
+  padding: 10px 14px;
+  background: #FFFBEB;
+  border-bottom: 1px solid #FDE68A;
+  font-size: 0.83rem;
+  color: #78350F;
+  line-height: 1.5;
+}
+
+/* Phase 3: Admin AI Case Summary Box */
+.admin-ai-summary-box {
+  background: linear-gradient(135deg, #F3FAF5 0%, #FFFFFF 100%);
+  border: 1.5px solid #86EFAC;
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.admin-ai-summary-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-body);
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--color-text-body);
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  #bookingLookupForm {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .online-counseling-banner {
+    padding: 20px;
+  }
+  .online-banner-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
 }
 
 .modal-header {

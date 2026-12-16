@@ -1,0 +1,13 @@
+{
+  "name": "junejai-clinic",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "JuneJai Clinic (จุนใจ คลินิก) - Online Booking, Supabase Cloud Sync & LINE OA AI Assistant",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "check": "node -c app.js && node -c lib/schedule.js && node -c lib/supabase.js && node -c lib/line.js && node -c lib/ai.js && node -c lib/sheets.js && node -c api/state.js && node -c api/appointments.js && node -c api/schedule.js && node -c api/ai-chat.js && node -c api/booking-lookup.js && node -c api/sheets-sync.js && node -c api/line-webhook.js"
+  }
+}

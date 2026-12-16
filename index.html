@@ -24,7 +24,8 @@
   <meta name="twitter:image" content="https://junejai-clinic.vercel.app/brochure-junejai-clinic.jpg">
   
   <link rel="stylesheet" href="style.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
+  <link rel="icon" type="image/png" href="junejai-icon.png">
+  <link rel="apple-touch-icon" href="junejai-icon.png">
 </head>
 <body>
 
@@ -32,7 +33,9 @@
   <header class="site-header">
     <div class="container header-inner">
       <a href="#hero" class="brand-logo-wrap" aria-label="JuneJai Clinic หน้าแรก">
-        <div class="brand-icon-symbol">จ</div>
+        <div class="brand-icon-symbol">
+          <img src="junejai-logo.png" alt="โลโก้ Junejai" width="112" height="50">
+        </div>
         <div class="brand-text-group">
           <div class="brand-title">
             จุนใจ คลินิก
@@ -50,6 +53,9 @@
       </nav>
 
       <div class="header-actions">
+        <button id="openLookupModalBtn" type="button" class="btn-admin-portal" title="ตรวจสอบสถานะการจองคิว หรือส่งคำขอเลื่อนวันนัด">
+          🔍 ตรวจสอบ / เลื่อนคิว
+        </button>
         <button id="openAdminModalBtn" class="btn-admin-portal" title="สำหรับเจ้าหน้าที่จัดการตารางเวลา">
           🔒 ระบบเจ้าหน้าที่
         </button>
@@ -165,6 +171,38 @@
             </ul>
           </div>
         </div>
+
+        <!-- Phase 2: Online Counseling (350 THB / 1 Hour) + Web AI Assistant -->
+        <div class="online-counseling-banner">
+          <div class="online-banner-badge">✨ บริการใหม่ • ปรึกษาออนไลน์ 350 บาท / 1 ชม.</div>
+          <div class="online-banner-grid">
+            <div class="online-banner-copy">
+              <h3>💬 ให้คำปรึกษาออนไลน์แบบตอบ-ถาม (LINE คลินิก & ห้องแชทหน้าเว็บ)</h3>
+              <p>
+                พื้นที่ปลอดภัยสำหรับ <strong>รับฟัง ระบายความรู้สึก หรือขอคำแนะนำเบื้องต้น</strong> แบบส่วนตัว
+                เลือกพูดคุยผ่านแชท LINE คลินิก (<strong>junejaiclinic</strong>) หรือห้องแชทปรึกษาออนไลน์บนหน้าเว็บไซต์ สะดวกสบาย ไม่ต้องเดินทาง
+              </p>
+              <ul class="online-banner-points">
+                <li>⏱️ ระยะเวลาสนทนาเต็ม <strong>1 ชั่วโมง / ครั้ง (350 บาท)</strong></li>
+                <li>🤖 มีผู้ช่วย <strong>AI แชทจองคิวอัตโนมัติ</strong> บันทึกลงตารางเว็บไซต์แบบ Real-time</li>
+                <li>📲 ส่งสลิปยืนยันผ่าน LINE คลินิก <strong>junejaiclinic</strong> เพื่อเปิดสิทธิ์สนทนา 1 ชม. ได้ทันที</li>
+              </ul>
+            </div>
+            <div class="online-banner-cta-box">
+              <div class="online-price-tag">
+                <span class="price-amount">350</span>
+                <span class="price-unit">บาท / ครั้ง (1 ชม.)</span>
+              </div>
+              <button id="bookOnlineCounselingBtn" type="button" class="btn-book-cta" style="width: 100%; justify-content: center; background: #06C755; border: none; cursor: pointer; margin-bottom: 10px;">
+                🗓️ เลือกวันจองออนไลน์ (350฿)
+              </button>
+              <button id="openAiChatBannerBtn" type="button" class="btn-admin-portal" style="width: 100%; justify-content: center; border-color: var(--color-pine); color: var(--color-pine); background: #F3FAF5; padding: 10px 14px; font-weight: 600; cursor: pointer;">
+                🤖 แชท AI จองคิว / ห้องปรึกษา 1 ชม.
+              </button>
+              <span class="online-cta-note">ซิงค์ข้อมูลคิวกับฐานข้อมูลคลาวด์คลินิกอัตโนมัติ</span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -177,6 +215,14 @@
           <p class="section-desc">
             คลิกเลือกวันที่ในปฏิทินเพื่อดูรอบเวลาที่ว่าง จากนั้นเลือกรอบเวลาที่สะดวกเพื่อทำการจองคิวออนไลน์ได้ทันที
           </p>
+          <div id="cloudSyncBadge" class="cloud-sync-badge" aria-live="polite">
+            ⏳ กำลังเชื่อมต่อฐานข้อมูลคลินิก...
+          </div>
+          <div style="margin-top: 10px;">
+            <button id="openLookupInlineBtn" type="button" class="btn-admin-portal" style="font-size: 0.84rem; padding: 6px 14px; cursor: pointer;">
+              🔍 มีรหัสคิวแล้ว? ตรวจสอบสถานะการยืนยัน หรือขอเลื่อนวันนัดคลิกที่นี่
+            </button>
+          </div>
         </div>
 
         <div class="booking-panel-card">
@@ -366,8 +412,11 @@
     </div>
   </footer>
 
-  <!-- Floating Action Button -->
-  <a href="https://line.me/R/ti/p/~junejaiclinic" target="_blank" rel="noopener noreferrer" class="floating-contact-btn" title="แชทผ่าน LINE กับเจ้าหน้าที่">
+  <!-- Floating Action Buttons (AI Assistant + Personal LINE junejaiclinic) -->
+  <button id="openAiChatFloatingBtn" type="button" class="floating-ai-btn" title="แชทกับ AI จองคิวอัตโนมัติ หรือเข้าห้องปรึกษาออนไลน์ 1 ชม.">
+    <span>🤖 แชท AI / ปรึกษา 1 ชม.</span>
+  </button>
+  <a href="https://line.me/R/ti/p/~junejaiclinic" target="_blank" rel="noopener noreferrer" class="floating-contact-btn" title="แชทผ่าน LINE ส่วนตัวคลินิก junejaiclinic">
     <span>💬 แชท LINE คลินิก</span>
   </a>
 
@@ -393,6 +442,32 @@
         </div>
 
         <form id="clientBookingForm">
+          <!-- Service Type Selection (Phase 2) -->
+          <div class="form-group">
+            <label class="form-label">เลือกรูปแบบบริการ <span class="required">*</span></label>
+            <div class="client-type-selector">
+              <label class="client-type-option">
+                <input type="radio" name="serviceType" value="in_clinic" checked>
+                <div class="client-type-card">
+                  <span class="title">🏥 ปรึกษาที่คลินิก</span>
+                  <span class="subtitle">พบพูดคุยตัวต่อตัว (45 นาที)</span>
+                </div>
+              </label>
+
+              <label class="client-type-option">
+                <input type="radio" name="serviceType" value="online_line">
+                <div class="client-type-card">
+                  <span class="title">💬 ออนไลน์ผ่าน LINE</span>
+                  <span class="subtitle">รับฟัง/ระบาย 1 ชม. • <strong>350 บาท</strong></span>
+                </div>
+              </label>
+            </div>
+            <div id="onlinePaymentNotice" class="online-payment-notice" style="display: none;">
+              💳 <strong>บริการให้คำปรึกษาออนไลน์ (350 บาท / 1 ชม.):</strong>
+              หลังกดจองคิว สามารถโอนชำระ (พร้อมเพย์ 080-479-5449) และส่งสลิปเข้า LINE คลินิก (<strong>junejaiclinic</strong>) เพื่อพูดคุยทาง LINE หรือเปิดห้องแชทปรึกษา 1 ชม. บนหน้าเว็บได้ทันที
+            </div>
+          </div>
+
           <!-- Client Type Selection -->
           <div class="form-group">
             <label class="form-label">สถานะผู้รับบริการ <span class="required">*</span></label>
@@ -469,6 +544,18 @@
           <div id="confirmedDateTimeText" style="font-size: 0.95rem; color: var(--color-pine); margin-top: 6px; font-weight: 600;">
             วันจันทร์ที่ 28 ต.ค. 2569 เวลา 18:30 น.
           </div>
+          <div id="confirmedServiceLabel" style="font-size: 0.85rem; color: var(--color-text-muted); margin-top: 4px;">
+            🏥 ปรึกษาที่คลินิก (45 นาที)
+          </div>
+          <div style="margin-top: 8px; display: inline-block; padding: 4px 12px; border-radius: 9999px; background: #FEF3C7; color: #92400E; font-size: 0.8rem; font-weight: 600;">
+            ⏳ สถานะคิว: รอเจ้าหน้าที่คลินิกตรวจสอบและกดยืนยันการลงนัด
+          </div>
+        </div>
+
+        <div id="successPaymentNotice" style="display: none; background: #F0FAF3; border: 1px solid #86EFAC; border-radius: var(--radius-md); padding: 14px; margin-bottom: 14px; text-align: left; font-size: 0.88rem; line-height: 1.6; color: #14532D;">
+          <strong>💳 ชำระค่าบริการปรึกษาออนไลน์ 350 บาท (1 ชม.):</strong><br>
+          • ช่องทาง: <span id="successPromptPayText">พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)</span><br>
+          • โอนแล้วส่งภาพสลิปพร้อมรหัสคิวเข้าแชท LINE คลินิก เพื่อเปิดรอบสนทนา 1 ชม. ทันที
         </div>
 
         <div style="background: var(--color-surface-alt); border: 1px solid var(--color-surface-border); border-radius: var(--radius-md); padding: 14px; margin-bottom: 18px; text-align: left; font-size: 0.88rem; line-height: 1.6;">
@@ -480,8 +567,11 @@
 
         <div class="success-action-buttons">
           <a id="lineShareConfirmationBtn" href="https://line.me/R/ti/p/~junejaiclinic" target="_blank" rel="noopener noreferrer" class="btn-line-notify">
-            💬 ส่งข้อความแจ้งเตือนเข้า LINE: junejaiclinic
+            💬 ส่งสรุปคิว / สลิปเข้า LINE: junejaiclinic
           </a>
+          <button id="openCounselingRoomFromSuccessBtn" type="button" class="btn-admin-portal" style="display: none; justify-content: center; padding: 11px; border-color: var(--color-pine); color: #FFF; background: var(--color-pine); cursor: pointer;">
+            🌸 เข้าห้องแชทปรึกษาออนไลน์ 1 ชม. บนเว็บ
+          </button>
           <button id="openQrFromSuccessBtn" type="button" class="btn-admin-portal" style="justify-content: center; padding: 11px; border-color: #06C755; color: #05963f; background: #F0FAF3; cursor: pointer;">
             📷 สแกน LINE QR Code (เปิดบนคอม)
           </button>
@@ -500,7 +590,7 @@
     <div class="modal-dialog qr-modal-dialog">
       <div class="modal-header">
         <h3 id="qrCodeModalHeading" style="font-size: 1.15rem; color: var(--color-pine); display: flex; align-items: center; gap: 8px;">
-          <span>💬</span> LINE Official Account
+          <span>💬</span> LINE คลินิก (junejaiclinic)
         </h3>
         <button id="closeQrModalBtn" class="modal-close-btn" aria-label="ปิดหน้าต่าง">✕</button>
       </div>
@@ -518,6 +608,112 @@
         <button id="dismissQrModalBtn" class="btn-admin-portal" style="margin-top: 18px; width: 100%; justify-content: center; padding: 10px;">
           ปิดหน้าต่าง
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       Website AI Chat Assistant & 1-Hour Online Counseling Room (Phase 2 - Option A)
+       ========================================================================== -->
+  <div id="aiChatModalOverlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="aiChatModalHeading">
+    <div class="modal-dialog ai-chat-modal-dialog">
+      <div class="modal-header" style="padding: 18px 22px;">
+        <h3 id="aiChatModalHeading" style="font-size: 1.15rem;">
+          <span>🌸</span> ผู้ช่วย AI จุนใจ คลินิก & ห้องปรึกษาออนไลน์
+        </h3>
+        <button id="closeAiChatModalBtn" class="modal-close-btn" aria-label="ปิดหน้าต่างแชท">✕</button>
+      </div>
+
+      <!-- Mode Switch Tabs -->
+      <div class="ai-chat-tabs">
+        <button type="button" class="ai-chat-tab-btn active" data-ai-tab="booking">
+          🤖 AI ช่วยจองคิวลงเว็บ
+        </button>
+        <button type="button" class="ai-chat-tab-btn" data-ai-tab="counseling">
+          💬 ห้องปรึกษา 1 ชม. (350฿)
+        </button>
+      </div>
+
+      <!-- TAB 1: AI Booking Assistant -->
+      <div id="aiTabBooking" class="ai-tab-pane">
+        <div class="ai-quick-chips">
+          <button type="button" class="ai-chip-btn" data-prompt="เช็กวันและรอบเวลาว่าง 7 วันข้างหน้าให้หน่อยครับ">🗓️ เช็ครอบว่าง 7 วัน</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 350 บาท (1 ชม.) ครับ">💬 จองออนไลน์ 350฿</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองคิวเข้าพบที่คลินิกครับ">🏥 จองเข้าคลินิก</button>
+          <button type="button" class="ai-chip-btn" data-prompt="รีเซ็ต">🔄 เริ่มใหม่</button>
+        </div>
+
+        <div id="aiBookingMessages" class="ai-chat-messages">
+          <div class="ai-msg-bubble assistant">
+            สวัสดีครับ ยินดีต้อนรับสู่ <strong>จุนใจ คลินิก</strong> 🌸<br>
+            ผมเป็นผู้ช่วย AI สามารถตรวจสอบตารางว่างล่าสุดและลงคิวจองในระบบเว็บไซต์ให้คุณได้ทันทีครับ<br><br>
+            • 🏥 ปรึกษาที่คลินิก (45 นาที)<br>
+            • 💬 ปรึกษาออนไลน์แบบตอบ-ถาม (1 ชม. • <strong>350 บาท/ครั้ง</strong>)<br><br>
+            สนใจจองรูปแบบไหน หรืออยากดูวันว่าง พิมพ์บอกได้เลยครับ
+          </div>
+        </div>
+
+        <div id="aiBookingCreatedCard" class="ai-created-booking-bar" style="display: none;">
+          <div class="ai-created-info">
+            <strong id="aiCreatedCodeText">บันทึกคิวสำเร็จ!</strong>
+            <span>กดส่งสรุปคิว/สลิปเข้า LINE ส่วนตัวของคลินิกเพื่อยืนยัน</span>
+          </div>
+          <a id="aiCreatedLineBtn" href="https://line.me/R/ti/p/~junejaiclinic" target="_blank" rel="noopener noreferrer" class="btn-line-notify" style="padding: 8px 14px; font-size: 0.85rem; white-space: nowrap;">
+            💬 ส่งเข้า LINE คลินิก
+          </a>
+        </div>
+
+        <form id="aiBookingChatForm" class="ai-chat-input-bar">
+          <input type="text" id="aiBookingInput" class="form-control" placeholder="พิมพ์วัน-เวลา หรือข้อมูลที่ต้องการจองคิว..." autocomplete="off" required>
+          <button type="submit" id="aiBookingSendBtn" class="btn-ai-send">ส่ง</button>
+        </form>
+      </div>
+
+      <!-- TAB 2: 1-Hour Online Counseling Room (350 THB) -->
+      <div id="aiTabCounseling" class="ai-tab-pane" style="display: none;">
+        <div class="counseling-code-bar">
+          <input type="text" id="counselingCodeInput" class="form-control" placeholder="กรอกรหัสคิว (เช่น JJ-20261212-01)" style="text-transform: uppercase;">
+          <button type="button" id="checkCounselingCodeBtn" class="btn-admin-portal" style="white-space: nowrap; background: var(--color-pine); color: #FFF; border-color: var(--color-pine);">
+            เข้าห้อง / ตรวจสิทธิ์
+          </button>
+        </div>
+
+        <!-- Status & Timer Header -->
+        <div id="counselingStatusBox" class="counseling-status-box">
+          <div id="counselingStatusText">
+            กรอก <strong>รหัสคิวปรึกษาออนไลน์ (350 บาท / 1 ชม.)</strong> ด้านบนเพื่อตรวจสอบสถานะหรือเริ่มสนทนา<br>
+            <small style="color: var(--color-text-muted);">หรือหากต้องการคุยกับคุณหมอ/เจ้าหน้าที่ผ่าน LINE โดยตรง ทักได้ที่ LINE ID: <strong>junejaiclinic</strong></small>
+          </div>
+          <div id="counselingTimerBadge" class="counseling-timer-badge" style="display: none;">⏱️ 60:00</div>
+        </div>
+
+        <!-- Payment Prompt Box (Shown while awaiting 350 THB verification) -->
+        <div id="counselingPaymentActions" class="counseling-payment-actions" style="display: none;">
+          <div>
+            💳 <strong>ขั้นตอนเปิดสิทธิ์ 1 ชั่วโมง (350 บาท):</strong> โอนชำระที่ <strong id="counselingPromptPaySpan">พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)</strong>
+            แล้วกดส่งสลิปเข้า LINE คลินิกด้านล่าง เมื่อเจ้าหน้าที่กด <em>"เปิด 1 ชม."</em> ระบบจะเปิดห้องสนทนาทันที
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
+            <a id="counselingSendSlipLineBtn" href="https://line.me/R/ti/p/~junejaiclinic" target="_blank" rel="noopener noreferrer" class="btn-line-notify" style="padding: 7px 14px; font-size: 0.84rem;">
+              💬 ส่งสลิปเข้า LINE: junejaiclinic
+            </a>
+            <button type="button" id="refreshCounselingStatusBtn" class="btn-admin-portal" style="padding: 7px 12px; font-size: 0.84rem;">
+              🔄 ตรวจสอบการเปิดสิทธิ์อีกครั้ง
+            </button>
+          </div>
+        </div>
+
+        <div id="aiCounselingMessages" class="ai-chat-messages">
+          <div class="ai-msg-bubble assistant">
+            พื้นที่ตรงนี้พร้อมรับฟังทุกความรู้สึกของคุณโดยไม่ตัดสินครับ 🌸<br>
+            เมื่อรหัสคิวของคุณได้รับการยืนยันชำระค่าบริการ (350 บาท / 1 ชม.) แล้ว สามารถพิมพ์ระบายหรือขอคำแนะนำเบื้องต้นได้เลยครับ
+          </div>
+        </div>
+
+        <form id="aiCounselingChatForm" class="ai-chat-input-bar">
+          <input type="text" id="aiCounselingInput" class="form-control" placeholder="กรุณาตรวจรหัสคิวที่เปิดสิทธิ์แล้วเพื่อเริ่มพิมพ์..." autocomplete="off" disabled required>
+          <button type="submit" id="aiCounselingSendBtn" class="btn-ai-send" disabled>ส่ง</button>
+        </form>
       </div>
     </div>
   </div>
@@ -576,7 +772,8 @@
 
           <!-- Admin Tabs -->
           <div class="admin-dashboard-tabs">
-            <button class="admin-tab-btn active" data-tab="tabAppointments">📋 รายการนัดหมาย</button>
+            <button class="admin-tab-btn active" data-tab="tabAppointments">📋 รายการนัดหมาย & สรุป AI</button>
+            <button class="admin-tab-btn" data-tab="tabRevenueSync">💰 รายได้ & Google Sheets</button>
             <button class="admin-tab-btn" data-tab="tabSlotManager">🗓️ จัดการวันและรอบเวลา</button>
             <button class="admin-tab-btn" data-tab="tabManualBooking">➕ เพิ่มคิวนอกรอบ/โทรนัด</button>
             <button class="admin-tab-btn" data-tab="tabSettings">⚙️ การตั้งค่า & สำรองข้อมูล</button>
@@ -584,6 +781,21 @@
 
           <!-- Tab 1: Appointments List -->
           <div id="tabAppointments" class="admin-tab-content">
+            <!-- Phase 3: AI Case Summary Drawer inside Admin Tab 1 -->
+            <div id="adminAiSummaryBox" class="admin-ai-summary-box" style="display: none;">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px;">
+                <strong id="adminAiSummaryTitle" style="color: var(--color-pine); font-size: 0.95rem;">📝 บทสรุปประเด็นเคสโดย AI</strong>
+                <div style="display: flex; gap: 6px;">
+                  <button id="adminRegenAiSummaryBtn" type="button" class="btn-admin-portal" style="padding: 4px 10px; font-size: 0.78rem; cursor: pointer;">
+                    🤖 วิเคราะห์สรุปใหม่ด้วย AI
+                  </button>
+                  <button id="adminCloseAiSummaryBtn" type="button" class="btn-admin-portal" style="padding: 4px 10px; font-size: 0.78rem; cursor: pointer;">
+                    ✕ ปิด
+                  </button>
+                </div>
+              </div>
+              <pre id="adminAiSummaryContent" class="admin-ai-summary-pre"></pre>
+            </div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
               <h4 style="font-size: 1rem; color: var(--color-pine);">รายการนัดหมายล่าสุด</h4>
               <div style="display: flex; gap: 8px;">
@@ -612,7 +824,85 @@
             </div>
           </div>
 
-          <!-- Tab 2: Slot and Holiday Manager -->
+          <!-- Tab 2 (Phase 3): Revenue Summary & Google Sheets Sync -->
+          <div id="tabRevenueSync" class="admin-tab-content" style="display: none;">
+            <div class="admin-stats-row" style="margin-bottom: 18px;">
+              <div class="stat-metric-card" style="border-color: #86EFAC; background: #F0FAF3;">
+                <div class="stat-label" style="color: #14532D;">รายได้รับชำระแล้ว (350฿)</div>
+                <div id="revPaidTotal" class="stat-number" style="color: #15803D;">0 ฿</div>
+              </div>
+              <div class="stat-metric-card" style="border-color: #FDE68A; background: #FFFBEB;">
+                <div class="stat-label" style="color: #92400E;">รายได้รอตรวจสลิป</div>
+                <div id="revPendingTotal" class="stat-number" style="color: #B45309;">0 ฿</div>
+              </div>
+              <div class="stat-metric-card">
+                <div class="stat-label">คิวออนไลน์ (1 ชม.)</div>
+                <div id="revOnlineCount" class="stat-number">0</div>
+              </div>
+              <div class="stat-metric-card">
+                <div class="stat-label">คิวเข้าพบที่คลินิก</div>
+                <div id="revClinicCount" class="stat-number">0</div>
+              </div>
+            </div>
+
+            <div class="admin-tools-card">
+              <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+                <h4 style="font-size: 1.02rem; color: var(--color-pine);">📊 ซิงค์รายการจองและรายได้เข้า Google Sheets</h4>
+                <a href="https://docs.google.com/spreadsheets/d/1FLsvfKrEVdvS5o17601aVxXsV6dPxXbrqpdz7s3NThY/edit" target="_blank" rel="noopener noreferrer" class="btn-admin-portal" style="font-size: 0.82rem; padding: 6px 12px; border-color: #15803D; color: #15803D;">
+                  📗 เปิดไฟล์ Google Sheets ของคลินิก ↗
+                </a>
+              </div>
+              <p style="font-size: 0.84rem; color: var(--color-text-muted); margin-bottom: 12px; line-height: 1.55;">
+                เชื่อมต่อกับ Google Sheet ID: <code>1FLsvfKrEVdvS5o17601aVxXsV6dPxXbrqpdz7s3NThY</code> (นำโค้ดจากไฟล์ <code>google-sheets/Code.gs</code> ไปวางในเมนู <em>Extensions → Apps Script → Deploy as Web App</em> แล้ววางลิงก์ Web App URL ด้านล่าง ระบบจะซิงค์อัตโนมัติทุกครั้งที่มีการจอง/เลื่อนนัด/ยืนยันชำระเงิน)
+              </p>
+
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label class="form-label" style="font-size: 0.84rem;">Google Apps Script Web App URL (สำหรับซิงค์อัตโนมัติ)</label>
+                <input type="url" id="sheetsWebhookUrlInput" class="form-control" placeholder="https://script.google.com/macros/s/.../exec">
+              </div>
+
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label" style="font-size: 0.84rem;">Google Gemini API Key เสริม (ไม่บังคับ — ระบบมีสมองกลภาษาไทยในตัวอยู่แล้ว)</label>
+                <input type="password" id="customGeminiKeyInput" class="form-control" placeholder="AIzaSy... (เว้นว่างไว้หากใช้ระบบ AI ในตัว)">
+              </div>
+
+              <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                <button id="saveIntegrationConfigBtn" type="button" class="btn-admin-portal" style="background: var(--color-pine); color: #FFF; border-color: var(--color-pine); cursor: pointer;">
+                  💾 บันทึกค่าการเชื่อมต่อ
+                </button>
+                <button id="syncGoogleSheetsNowBtn" type="button" class="btn-admin-portal" style="border-color: #15803D; color: #15803D; background: #F0FAF3; cursor: pointer;">
+                  🔄 ซิงค์ข้อมูลทั้งหมดเข้า Google Sheets ทันที
+                </button>
+                <button id="exportRevenueCsvBtn" type="button" class="btn-admin-portal" style="cursor: pointer;">
+                  📥 ดาวน์โหลดรายงานรายได้ (CSV)
+                </button>
+              </div>
+              <div id="sheetsSyncStatusMsg" style="margin-top: 10px; font-size: 0.83rem; color: var(--color-text-muted);"></div>
+            </div>
+
+            <div class="admin-tools-card">
+              <h4 style="font-size: 0.98rem; color: var(--color-pine); margin-bottom: 10px;">📅 ตารางสรุปรายได้และจำนวนคิวรายเดือน</h4>
+              <div class="admin-table-wrap">
+                <table class="admin-data-table">
+                  <thead>
+                    <tr>
+                      <th>เดือน</th>
+                      <th>คิวทั้งหมด</th>
+                      <th>ที่คลินิก</th>
+                      <th>ออนไลน์ (350฿)</th>
+                      <th>รายได้ชำระแล้ว</th>
+                      <th>รอตรวจสลิป</th>
+                    </tr>
+                  </thead>
+                  <tbody id="adminMonthlyRevenueTbody">
+                    <!-- Populated by app.js -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Slot and Holiday Manager -->
           <div id="tabSlotManager" class="admin-tab-content" style="display: none;">
             <div class="admin-tools-card">
               <h4 style="font-size: 1.05rem; color: var(--color-pine); margin-bottom: 12px;">🔒 ปิดทำการวันพิเศษ (Special Holiday)</h4>
@@ -736,6 +1026,89 @@
                 🚪 ออกจากระบบเจ้าหน้าที่
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==========================================================================
+       Phase 3: Customer Self-Service Booking Lookup & Reschedule Modal
+       (Strictly READ + REQUEST RESCHEDULE ONLY — Staff alone confirms!)
+       ========================================================================== -->
+  <div id="lookupModalOverlay" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="lookupModalHeading">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="lookupModalHeading" style="font-size: 1.2rem;">
+          <span>🔍</span> ตรวจสอบสถานะการจองคิว & ขอเลื่อนนัด
+        </h3>
+        <button id="closeLookupModalBtn" class="modal-close-btn" aria-label="ปิดหน้าต่าง">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <p style="font-size: 0.88rem; color: var(--color-text-muted); margin-bottom: 14px; line-height: 1.55;">
+          กรอก <strong>รหัสคิว (Booking ID)</strong> และ <strong>เบอร์โทรศัพท์ที่ใช้จอง</strong> เพื่อตรวจสอบสถานะการยืนยันจากเจ้าหน้าที่ หรือส่งคำขอเปลี่ยนวัน-เวลานัดหมาย
+        </p>
+
+        <form id="bookingLookupForm" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-bottom: 16px;">
+          <input type="text" id="lookupCodeInput" class="form-control" placeholder="รหัสคิว เช่น JJ-20261217-01" style="text-transform: uppercase;" required>
+          <input type="tel" id="lookupPhoneInput" class="form-control" placeholder="เบอร์โทรศัพท์" required>
+          <button type="submit" class="btn-proceed-booking" style="margin-top: 0; padding: 0 16px; width: auto;">
+            ค้นหา
+          </button>
+        </form>
+
+        <div id="lookupErrorBox" style="display: none; padding: 10px 14px; border-radius: var(--radius-sm); background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; font-size: 0.86rem; margin-bottom: 14px;"></div>
+
+        <!-- Found Appointment Card -->
+        <div id="lookupResultBox" style="display: none;">
+          <div style="background: var(--color-surface-alt); border: 1px solid var(--color-surface-border); border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;">
+              <div>
+                <div style="font-size: 0.78rem; color: var(--color-text-muted);">รหัสการนัดหมาย</div>
+                <strong id="lookupResCode" style="font-size: 1.15rem; color: var(--color-pine);">JJ-...</strong>
+              </div>
+              <span id="lookupResStatusBadge" class="slot-status-badge blocked">⏳ รอเจ้าหน้าที่ยืนยัน</span>
+            </div>
+
+            <div style="font-size: 0.9rem; line-height: 1.75; color: var(--color-text-body);">
+              • <strong>ผู้รับบริการ:</strong> <span id="lookupResName">-</span><br>
+              • <strong>รูปแบบบริการ:</strong> <span id="lookupResService">-</span><br>
+              • <strong>วันและเวลานัด:</strong> <span id="lookupResDateTime" style="color: var(--color-pine); font-weight: 600;">-</span>
+              <div id="lookupResHistoryNote" style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 4px;"></div>
+            </div>
+
+            <div style="margin-top: 10px; padding: 8px 12px; border-radius: var(--radius-sm); background: #FFFBEB; border: 1px solid #FDE68A; font-size: 0.81rem; color: #92400E;">
+              ℹ️ <strong>หมายเหตุสำคัญ:</strong> การยืนยันการลงนัดดำเนินการโดยเจ้าหน้าที่ดูแลของคลินิกเท่านั้น (ผู้รับบริการไม่สามารถกดยืนยันเองได้)
+            </div>
+          </div>
+
+          <!-- Reschedule Form (Resets status back to pending for staff confirmation!) -->
+          <div id="lookupRescheduleSection" style="border: 1px solid var(--color-surface-border); border-radius: var(--radius-md); padding: 16px; background: #FFF;">
+            <h4 style="font-size: 0.98rem; color: var(--color-pine); margin-bottom: 6px;">📅 ต้องการขอเลื่อนวัน-เวลานัดหมาย?</h4>
+            <p style="font-size: 0.82rem; color: var(--color-text-muted); margin-bottom: 12px;">
+              เลือกวันและรอบเวลาใหม่ที่ยังว่างด้านล่าง เมื่อส่งคำขอเลื่อนแล้ว สถานะคิวจะกลับเป็น <strong>"รอเจ้าหน้าที่ยืนยันการลงนัด"</strong>
+            </p>
+
+            <form id="bookingRescheduleForm">
+              <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-bottom: 10px;">
+                <div>
+                  <label class="form-label" style="font-size: 0.82rem;">เลือกวันใหม่ที่เปิดทำการ *</label>
+                  <select id="rescheduleDateSelect" class="form-control" required></select>
+                </div>
+                <div>
+                  <label class="form-label" style="font-size: 0.82rem;">เลือกรอบเวลาที่ว่าง *</label>
+                  <select id="rescheduleTimeSelect" class="form-control" required></select>
+                </div>
+              </div>
+              <div class="form-group" style="margin-bottom: 12px;">
+                <label class="form-label" style="font-size: 0.82rem;">เหตุผลการขอเลื่อนนัด (ไม่บังคับ)</label>
+                <input type="text" id="rescheduleReasonInput" class="form-control" placeholder="เช่น ติดธุระด่วน ขอเปลี่ยนเป็นวันถัดไป">
+              </div>
+              <button type="submit" id="submitRescheduleBtn" class="btn-submit-booking" style="padding: 11px;">
+                ส่งคำขอเลื่อนนัดหมาย (รอเจ้าหน้าที่ยืนยัน)
+              </button>
+            </form>
           </div>
         </div>
       </div>

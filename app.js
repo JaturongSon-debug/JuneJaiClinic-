@@ -7,7 +7,7 @@
   'use strict';
 
   // --- Constants & Config ---
-  const STORAGE_KEY = 'junejai_clinic_state_v5';
+  const STORAGE_KEY = 'junejai_clinic_state_v6';
   const ADMIN_SESSION_KEY = 'junejai_admin_authenticated';
 
   const THAI_MONTHS = [
@@ -119,6 +119,66 @@
   }
 
   state = loadState();
+
+  // --- Phase 2: Cloud Sync State (Supabase via Vercel API) ---
+  let cloudEnabled = false;
+  let lineEnabled = false;
+  let preselectedServiceType = 'in_clinic';
+  const ADMIN_PIN_SESSION_KEY = 'junejai_admin_pin_token';
+  const ONLINE_PRICE_THB = 350;
+
+  function getSessionAdminPin() {
+    return sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || state.adminPin || '1234';
+  }
+
+  function updateCloudBadge(statusText, isOnline) {
+    const badge = document.getElementById('cloudSyncBadge');
+    if (!badge) return;
+    badge.textContent = statusText;
+    badge.classList.toggle('online', Boolean(isOnline));
+  }
+
+  function resolveServiceEndTime(slot, serviceType) {
+    if (serviceType === 'online_line') {
+      const [hh, mm] = slot.time.split(':').map(Number);
+      const total = hh * 60 + mm + 60;
+      const eh = String(Math.floor(total / 60) % 24).padStart(2, '0');
+      const em = String(total % 60).padStart(2, '0');
+      return `${eh}:${em}`;
+    }
+    return slot.endTime;
+  }
+
+  async function syncFromCloud() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (!res.ok) throw new Error('API unavailable');
+      const data = await res.json();
+      if (data && data.cloudEnabled) {
+        cloudEnabled = true;
+        lineEnabled = Boolean(data.lineEnabled);
+        state.appointments = Array.isArray(data.appointments) ? data.appointments : [];
+        state.blockedSlots = Array.isArray(data.blockedSlots) ? data.blockedSlots : [];
+        state.customHolidays = Array.isArray(data.customHolidays) ? data.customHolidays : [];
+        saveState(state);
+        updateCloudBadge(
+          lineEnabled
+            ? '🟢 เชื่อมต่อ Supabase Cloud + LINE OA อัตโนมัติแล้ว'
+            : '🟢 เชื่อมต่อฐานข้อมูลคลาวด์ Supabase แล้ว (Real-time)',
+          true
+        );
+        renderCalendar();
+        renderSelectedDateSlots();
+        if (isAdminLoggedIn()) renderAdminDashboard();
+      } else {
+        cloudEnabled = false;
+        updateCloudBadge('💾 โหมดฐานข้อมูลในเครื่อง (พร้อมเชื่อมต่อ Supabase เมื่อใส่ Env)', false);
+      }
+    } catch (err) {
+      cloudEnabled = false;
+      updateCloudBadge('💾 โหมดฐานข้อมูลในเครื่อง (พร้อมเชื่อมต่อ Supabase เมื่อ Deploy)', false);
+    }
+  }
 
   // --- Date Utility Helpers ---
   function formatDateKey(date) {
@@ -552,11 +612,48 @@
   proceedBookingBtn.addEventListener('click', () => {
     if (!selectedSlot) return;
 
-    const selDate = parseDateKey(selectedDateStr);
-    modalSelectedDateTime.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} - ${selectedSlot.endTime} น.`;
+    const targetRadio = document.querySelector(`input[name="serviceType"][value="${preselectedServiceType}"]`);
+    if (targetRadio) targetRadio.checked = true;
+    updateServiceTypeUI();
 
     bookingModalOverlay.classList.add('active');
   });
+
+  // Handle Booking Modal Open & Service Type Preselection
+  const bookOnlineCounselingBtn = document.getElementById('bookOnlineCounselingBtn');
+  const onlinePaymentNotice = document.getElementById('onlinePaymentNotice');
+  const confirmedServiceLabel = document.getElementById('confirmedServiceLabel');
+  const successPaymentNotice = document.getElementById('successPaymentNotice');
+  const successPromptPayText = document.getElementById('successPromptPayText');
+
+  function updateServiceTypeUI() {
+    const selectedService = document.querySelector('input[name="serviceType"]:checked')?.value || 'in_clinic';
+    if (onlinePaymentNotice) {
+      onlinePaymentNotice.style.display = selectedService === 'online_line' ? 'block' : 'none';
+    }
+    if (selectedSlot && selectedDateStr) {
+      const selDate = parseDateKey(selectedDateStr);
+      const endT = resolveServiceEndTime(selectedSlot, selectedService);
+      const suffix = selectedService === 'online_line' ? ' (ออนไลน์ LINE 1 ชม. • 350฿)' : ' (ที่คลินิก 45 นาที)';
+      modalSelectedDateTime.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} - ${endT} น.${suffix}`;
+    }
+  }
+
+  document.querySelectorAll('input[name="serviceType"]').forEach(radio => {
+    radio.addEventListener('change', updateServiceTypeUI);
+  });
+
+  if (bookOnlineCounselingBtn) {
+    bookOnlineCounselingBtn.addEventListener('click', () => {
+      preselectedServiceType = 'online_line';
+      const radio = document.querySelector('input[name="serviceType"][value="online_line"]');
+      if (radio) radio.checked = true;
+      const bookingSection = document.getElementById('booking');
+      if (bookingSection) {
+        bookingSection.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  }
 
   closeBookingModalBtn.addEventListener('click', () => {
     bookingModalOverlay.classList.remove('active');
@@ -568,8 +665,8 @@
     }
   });
 
-  // Handle Booking Form Submission
-  clientBookingForm.addEventListener('submit', (e) => {
+  // Handle Booking Form Submission (Cloud + Local Fallback)
+  clientBookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     if (!selectedSlot) {
@@ -577,6 +674,8 @@
       return;
     }
 
+    const serviceType = document.querySelector('input[name="serviceType"]:checked')?.value || 'in_clinic';
+    const isOnline = serviceType === 'online_line';
     const clientType = document.querySelector('input[name="clientType"]:checked').value;
     const fullName = document.getElementById('clientFullName').value.trim();
     const phone = document.getElementById('clientPhone').value.trim();
@@ -610,52 +709,125 @@
       return;
     }
 
-    // Generate Booking Code
-    const cleanDate = selectedDateStr.replace(/-/g, '');
-    const randomSuffix = Math.floor(10 + Math.random() * 90);
-    const bookingCode = `JJ-${cleanDate}-${randomSuffix}`;
+    const endTime = resolveServiceEndTime(selectedSlot, serviceType);
+    let createdAppointment = null;
+    let promptpayInfo = 'พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)';
 
-    const newAppointment = {
-      id: 'JJ-' + Date.now().toString(),
-      code: bookingCode,
-      date: selectedDateStr,
-      time: selectedSlot.time,
-      endTime: selectedSlot.endTime,
-      clientType: clientType,
-      name: fullName,
-      phone: phone,
-      lineId: lineId,
-      notes: notes,
-      status: 'confirmed',
-      createdAt: new Date().toISOString()
-    };
+    if (cloudEnabled) {
+      const submitBtn = clientBookingForm.querySelector('button[type="submit"]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'กำลังบันทึกคิวลงฐานข้อมูลคลาวด์...';
+      }
+      try {
+        const res = await fetch('/api/appointments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: selectedDateStr,
+            time: selectedSlot.time,
+            serviceType,
+            clientType,
+            name: fullName,
+            phone,
+            lineId,
+            notes,
+            source: 'web'
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'ไม่สามารถจองคิวได้ กรุณาลองใหม่อีกครั้ง');
+          await syncFromCloud();
+          return;
+        }
+        createdAppointment = data.appointment;
+        if (data.promptpayInfo) promptpayInfo = data.promptpayInfo;
+        state.appointments.push(createdAppointment);
+        saveState(state);
+      } catch (err) {
+        console.error('Cloud booking error:', err);
+        alert('การเชื่อมต่อคลาวด์ขัดข้อง กรุณาลองใหม่อีกครั้ง');
+        return;
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'ยืนยันการจองคิวรับคำปรึกษา';
+        }
+      }
+    } else {
+      const cleanDate = selectedDateStr.replace(/-/g, '');
+      const randomSuffix = Math.floor(10 + Math.random() * 90);
+      const bookingCode = `JJ-${cleanDate}-${randomSuffix}`;
+      createdAppointment = {
+        id: 'JJ-' + Date.now().toString(),
+        code: bookingCode,
+        date: selectedDateStr,
+        time: selectedSlot.time,
+        endTime: endTime,
+        serviceType: serviceType,
+        durationMinutes: isOnline ? 60 : 45,
+        priceThb: isOnline ? ONLINE_PRICE_THB : 0,
+        paymentStatus: isOnline ? 'unpaid' : 'not_required',
+        clientType: clientType,
+        name: fullName,
+        phone: phone,
+        lineId: lineId,
+        notes: notes,
+        aiSummary: buildLocalCaseSummary({ name: fullName, notes: notes }),
+        status: 'pending', // STRICT RULE: Customer bookings ALWAYS wait for Staff confirmation!
+        source: 'web',
+        createdAt: new Date().toISOString()
+      };
+      state.appointments.push(createdAppointment);
+      saveState(state);
+    }
 
-    // Save state
-    state.appointments.push(newAppointment);
-    saveState(state);
+    const bookingCode = createdAppointment.code;
 
     // Close booking modal
     bookingModalOverlay.classList.remove('active');
     clientBookingForm.reset();
+    preselectedServiceType = 'in_clinic';
+    if (onlinePaymentNotice) onlinePaymentNotice.style.display = 'none';
 
     // Show Confirmation / Success Modal
     confirmedBookingCode.textContent = bookingCode;
     const selDate = parseDateKey(selectedDateStr);
-    confirmedDateTimeText.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} น.`;
+    confirmedDateTimeText.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} - ${endTime} น.`;
+    if (confirmedServiceLabel) {
+      confirmedServiceLabel.textContent = isOnline
+        ? `💬 ปรึกษาออนไลน์ผ่านแชท LINE (1 ชม. • ${ONLINE_PRICE_THB} บาท)`
+        : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+    }
+    if (successPaymentNotice) {
+      successPaymentNotice.style.display = isOnline ? 'block' : 'none';
+      if (successPromptPayText) successPromptPayText.textContent = promptpayInfo;
+    }
+    const openCounselingFromSuccess = document.getElementById('openCounselingRoomFromSuccessBtn');
+    if (openCounselingFromSuccess) {
+      openCounselingFromSuccess.style.display = isOnline ? 'inline-flex' : 'none';
+      openCounselingFromSuccess.dataset.code = bookingCode;
+    }
 
     // Setup LINE notify URL with complete appointment payload
     const clientTypeLabel = clientType === 'new' ? '🌱 ผู้รับบริการรายใหม่' : '🌿 ผู้รับบริการรายเก่า';
+    const serviceLabelText = isOnline
+      ? `💬 ปรึกษาออนไลน์ผ่านแชท LINE (1 ชม. • ${ONLINE_PRICE_THB} บาท)`
+      : '🏥 ปรึกษาที่คลินิก (45 นาที)';
     const lineMessage = encodeURIComponent(
       `🌸 นัดหมายคิวใหม่ - จุนใจ คลินิก (JuneJai Clinic)\n` +
       `━━━━━━━━━━━━━━━━━━\n` +
       `📌 รหัสคิว: ${bookingCode}\n` +
+      `🛎️ บริการ: ${serviceLabelText}\n` +
       `👤 สถานะ: ${clientTypeLabel}\n` +
       `👤 ชื่อผู้รับบริการ: ${fullName}\n` +
       `📞 เบอร์โทรศัพท์: ${phone}\n` +
       `💬 LINE ID: ${lineId}\n` +
       `🗓️ วันที่นัดหมาย: ${formatThaiFullDate(selDate)}\n` +
-      `⏱️ รอบเวลา: ${selectedSlot.time} - ${selectedSlot.endTime} น.\n` +
+      `⏱️ รอบเวลา: ${selectedSlot.time} - ${endTime} น.\n` +
       `📝 ประเด็นที่ปรึกษา: ${notes}\n` +
+      (isOnline ? `💳 ค่าบริการปรึกษาออนไลน์: ${ONLINE_PRICE_THB} บาท / 1 ชม.\n` : '') +
       `━━━━━━━━━━━━━━━━━━\n` +
       `📍 ที่อยู่: 141/1 ม.1 ซอย ประภัสสร ถ.บรมอาสน์ ต.ท่าเสา อ.เมือง จ.อุตรดิตถ์ 53000\n` +
       `*(ส่งข้อมูลอัตโนมัติจากระบบจองคิวออนไลน์)*`
@@ -663,11 +835,13 @@
     const lineTargetUrl = `https://line.me/R/ti/p/~junejaiclinic?text=${lineMessage}`;
     lineShareConfirmationBtn.href = lineTargetUrl;
 
-    // Automatically trigger opening LINE to send notification to clinic
-    try {
-      window.open(lineTargetUrl, '_blank');
-    } catch (err) {
-      console.log('Auto open popup handled by browser', err);
+    // Automatically trigger opening LINE when LINE OA Push is not yet active
+    if (!lineEnabled) {
+      try {
+        window.open(lineTargetUrl, '_blank');
+      } catch (err) {
+        console.log('Auto open popup handled by browser', err);
+      }
     }
 
     successModalOverlay.classList.add('active');
@@ -720,6 +894,495 @@
     });
   }
 
+  // --- Website AI Chat Assistant & 1-Hour Online Counseling Room (Option A) ---
+  const aiChatModalOverlay = document.getElementById('aiChatModalOverlay');
+  const openAiChatFloatingBtn = document.getElementById('openAiChatFloatingBtn');
+  const openAiChatBannerBtn = document.getElementById('openAiChatBannerBtn');
+  const openCounselingRoomFromSuccessBtn = document.getElementById('openCounselingRoomFromSuccessBtn');
+  const closeAiChatModalBtn = document.getElementById('closeAiChatModalBtn');
+  const aiChatTabBtns = document.querySelectorAll('.ai-chat-tab-btn');
+  const aiTabBooking = document.getElementById('aiTabBooking');
+  const aiTabCounseling = document.getElementById('aiTabCounseling');
+
+  // Booking Chat Elements
+  const aiBookingMessages = document.getElementById('aiBookingMessages');
+  const aiBookingChatForm = document.getElementById('aiBookingChatForm');
+  const aiBookingInput = document.getElementById('aiBookingInput');
+  const aiBookingSendBtn = document.getElementById('aiBookingSendBtn');
+  const aiBookingCreatedCard = document.getElementById('aiBookingCreatedCard');
+  const aiCreatedCodeText = document.getElementById('aiCreatedCodeText');
+  const aiCreatedLineBtn = document.getElementById('aiCreatedLineBtn');
+
+  // Counseling Room Elements
+  const counselingCodeInput = document.getElementById('counselingCodeInput');
+  const checkCounselingCodeBtn = document.getElementById('checkCounselingCodeBtn');
+  const counselingStatusBox = document.getElementById('counselingStatusBox');
+  const counselingStatusText = document.getElementById('counselingStatusText');
+  const counselingTimerBadge = document.getElementById('counselingTimerBadge');
+  const counselingPaymentActions = document.getElementById('counselingPaymentActions');
+  const counselingPromptPaySpan = document.getElementById('counselingPromptPaySpan');
+  const counselingSendSlipLineBtn = document.getElementById('counselingSendSlipLineBtn');
+  const refreshCounselingStatusBtn = document.getElementById('refreshCounselingStatusBtn');
+  const aiCounselingMessages = document.getElementById('aiCounselingMessages');
+  const aiCounselingChatForm = document.getElementById('aiCounselingChatForm');
+  const aiCounselingInput = document.getElementById('aiCounselingInput');
+  const aiCounselingSendBtn = document.getElementById('aiCounselingSendBtn');
+
+  let activeCounselingCode = '';
+  let counselingExpiresAtMs = 0;
+  let counselingTimerInterval = null;
+
+  function getWebChatSessionId() {
+    const key = 'junejai_webchat_session_id';
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = 'wc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem(key, id);
+    }
+    return id;
+  }
+
+  function switchAiTab(tabName) {
+    aiChatTabBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.aiTab === tabName);
+    });
+    if (aiTabBooking) aiTabBooking.style.display = tabName === 'booking' ? 'flex' : 'none';
+    if (aiTabCounseling) aiTabCounseling.style.display = tabName === 'counseling' ? 'flex' : 'none';
+  }
+
+  function openAiChatModal(initialTab = 'booking', prefillCode = '') {
+    if (!aiChatModalOverlay) return;
+    switchAiTab(initialTab);
+    aiChatModalOverlay.classList.add('active');
+    if (prefillCode && counselingCodeInput) {
+      counselingCodeInput.value = prefillCode;
+      checkCounselingRoomStatus(prefillCode);
+    }
+  }
+
+  function closeAiChatModal() {
+    if (aiChatModalOverlay) aiChatModalOverlay.classList.remove('active');
+  }
+
+  if (openAiChatFloatingBtn) openAiChatFloatingBtn.addEventListener('click', () => openAiChatModal('booking'));
+  if (openAiChatBannerBtn) openAiChatBannerBtn.addEventListener('click', () => openAiChatModal('booking'));
+  if (closeAiChatModalBtn) closeAiChatModalBtn.addEventListener('click', closeAiChatModal);
+  if (aiChatModalOverlay) {
+    aiChatModalOverlay.addEventListener('click', (e) => {
+      if (e.target === aiChatModalOverlay) closeAiChatModal();
+    });
+  }
+  if (openCounselingRoomFromSuccessBtn) {
+    openCounselingRoomFromSuccessBtn.addEventListener('click', () => {
+      const code = openCounselingRoomFromSuccessBtn.dataset.code || '';
+      successModalOverlay.classList.remove('active');
+      openAiChatModal('counseling', code);
+    });
+  }
+
+  aiChatTabBtns.forEach(btn => {
+    btn.addEventListener('click', () => switchAiTab(btn.dataset.aiTab));
+  });
+
+  function appendChatBubble(container, role, text) {
+    if (!container) return null;
+    const div = document.createElement('div');
+    div.className = `ai-msg-bubble ${role}`;
+    div.textContent = text;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return div;
+  }
+
+  function buildLocalCaseSummary(apt, chatTexts = []) {
+    const combined = `${apt.notes || ''} ${chatTexts.join(' ')}`;
+    const cats = [];
+    if (/งาน|เหนื่อย|กดดัน|ออฟฟิศ|เรียน|burnout/i.test(combined)) cats.push('ความเครียดภาระงาน/การเรียน');
+    if (/นอนไม่หลับ|หลับยาก|เพลีย/.test(combined)) cats.push('ปัญหาการนอนหลับ');
+    if (/แฟน|ครอบครัว|ความสัมพันธ์|ทะเลาะ/.test(combined)) cats.push('ความสัมพันธ์/ครอบครัว');
+    if (/เศร้า|ซึม|ท้อ|ร้องไห้/.test(combined)) cats.push('อารมณ์เศร้า/ท้อแท้');
+    if (/กังวล|คิดมาก|แพนิก/.test(combined)) cats.push('ความวิตกกังวล');
+    if (cats.length === 0) cats.push('ปรึกษาสุขภาพใจทั่วไป');
+    const isRisk = /ฆ่าตัวตาย|ไม่อยากอยู่แล้ว|อยากตาย|ทำร้ายตัวเอง/.test(combined);
+    return [
+      `• หมวดหมู่ประเด็นหลัก: ${cats.join(', ')}`,
+      `• ระดับความเร่งด่วน: ${isRisk ? '🔴 เฝ้าระวังสูง (ควรติดต่อดูแลเร่งด่วน)' : '🟢 ปกติ (ติดตามตามเวลานัดหมาย)'}`,
+      `• ประเด็นที่แจ้งตอนจอง: "${apt.notes || '-'}"`,
+      chatTexts.length > 0 ? `• ข้อความสำคัญจากห้องแชท (${chatTexts.length} ข้อความ): "${chatTexts.slice(-2).join(' / ')}"` : '',
+      `• ข้อเสนอแนะสำหรับเจ้าหน้าที่/คุณหมอ: เปิดบทสนทนารับฟังประเด็นข้างต้นอย่างไม่ตัดสิน และสำรวจปัจจัยกระตุ้นร่วมกับผู้รับบริการ`
+    ].filter(Boolean).join('\n');
+  }
+
+  // Local Stateful Thai Booking Assistant Fallback (so AI ALWAYS answers & books even offline!)
+  let localAiDraft = {};
+  function getLocalOpenDays(daysCount = 7) {
+    const list = [];
+    const base = new Date();
+    for (let i = 0; i < daysCount; i++) {
+      const dt = new Date(base);
+      dt.setDate(base.getDate() + i);
+      const dStr = formatDateKey(dt);
+      const rules = getOperatingRulesForDate(dt);
+      if (rules.isClosed) continue;
+      const availTimes = rules.slots
+        .filter(s => getSlotStatus(dStr, s.time) === 'available')
+        .map(s => s.time);
+      if (availTimes.length > 0) {
+        list.push({ date: dStr, thaiDate: formatThaiFullDate(dt), availableTimes: availTimes });
+      }
+    }
+    return list;
+  }
+
+  function runLocalThaiBookingFallback(text) {
+    const msg = text.trim();
+    if (msg === 'รีเซ็ต' || msg === 'เริ่มใหม่') {
+      localAiDraft = {};
+      return { replyText: 'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 สนใจจอง "เข้าคลินิก" หรือ "ออนไลน์ 350" พิมพ์บอกได้เลยครับ' };
+    }
+    const openDays = getLocalOpenDays(10);
+    const availStr = openDays.slice(0, 4).map(d => `• ${d.thaiDate} (${d.date}): ว่าง ${d.availableTimes.join(', ')} น.`).join('\n');
+
+    if (/เช็ก.*ว่าง|วัน.*ว่าง|รอบ.*ว่าง/.test(msg) && !/จอง/.test(msg) && !localAiDraft.expected) {
+      return {
+        replyText: `🗓️ ตารางวันเวลาว่างล่าสุดของ จุนใจ คลินิก:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}\n\nสนใจจอง "เข้าคลินิก" (45 นาที) หรือ "ออนไลน์ 350" (1 ชม.) พิมพ์บอกได้เลยครับ`
+      };
+    }
+
+    if (localAiDraft.awaitingConfirm && /^(ยืนยัน|ตกลง|ใช่|ครับ|ค่ะ|ok)/i.test(msg)) {
+      const isOnline = localAiDraft.serviceType === 'online_line';
+      const [hh] = localAiDraft.time.split(':').map(Number);
+      const endTime = isOnline ? `${String(hh + 1).padStart(2, '0')}:00` : `${String(hh).padStart(2, '0')}:45`;
+      const code = `JJ-${localAiDraft.date.replace(/-/g, '')}-${Math.floor(10 + Math.random() * 89)}`;
+      const created = {
+        id: 'JJ-AI-' + Date.now(),
+        code,
+        date: localAiDraft.date,
+        time: localAiDraft.time,
+        endTime,
+        serviceType: localAiDraft.serviceType,
+        durationMinutes: isOnline ? 60 : 45,
+        priceThb: isOnline ? 350 : 0,
+        paymentStatus: isOnline ? 'unpaid' : 'not_required',
+        clientType: 'new',
+        name: localAiDraft.name,
+        phone: localAiDraft.phone,
+        lineId: localAiDraft.lineId || '-',
+        notes: localAiDraft.notes,
+        aiSummary: buildLocalCaseSummary({ notes: localAiDraft.notes }),
+        status: 'pending',
+        source: 'web_ai',
+        createdAt: new Date().toISOString()
+      };
+      state.appointments.push(created);
+      saveState(state);
+      localAiDraft = {};
+      renderCalendar();
+      renderSelectedDateSlots();
+      if (isAdminLoggedIn()) renderAdminDashboard();
+      return {
+        bookingCreated: created,
+        lineShareUrl: `https://line.me/R/ti/p/~junejaiclinic?text=${encodeURIComponent(`แจ้งรหัสคิว ${created.code} (${created.name}) รอเจ้าหน้าที่ยืนยันครับ`)}`,
+        replyText: `✅ AI บันทึกคำขอจองคิวลงตารางเว็บไซต์เรียบร้อยแล้วครับ!\n📌 รหัสคิว: ${created.code}\n⏳ สถานะ: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด\n🗓️ วันที่ ${created.date} เวลา ${created.time}-${created.endTime} น.`
+      };
+    }
+
+    if (/ออนไลน์|350|แชท/.test(msg)) localAiDraft.serviceType = 'online_line';
+    else if (/คลินิก|เข้าพบ/.test(msg)) localAiDraft.serviceType = 'in_clinic';
+
+    const iso = msg.match(/\b(202\d-\d{2}-\d{2})\b/);
+    if (iso) localAiDraft.date = iso[1];
+    else if (msg.includes('วันนี้') && openDays[0]) localAiDraft.date = openDays[0].date;
+    else if (msg.includes('พรุ่งนี้') && openDays[0]) localAiDraft.date = openDays[0].date;
+
+    const tm = msg.match(/\b(0?[9]|1[0-9]):00\b/);
+    if (tm) localAiDraft.time = `${String(Number(tm[1])).padStart(2, '0')}:00`;
+    else if (/6\s*โมงเย็น/.test(msg)) localAiDraft.time = '18:00';
+    else if (/ทุ่ม/.test(msg)) localAiDraft.time = '19:00';
+
+    const ph = msg.match(/(0\d{8,9})/);
+    if (ph) localAiDraft.phone = ph[1];
+
+    const nm = msg.match(/(?:ชื่อ)\s*([ก-๙a-zA-Z]+(?:\s+[ก-๙a-zA-Z]+)?)/);
+    if (nm) localAiDraft.name = nm[1];
+    else if (localAiDraft.expected === 'name' && msg.length >= 2) localAiDraft.name = msg;
+    else if (localAiDraft.expected === 'lineId') localAiDraft.lineId = msg;
+    else if (localAiDraft.expected === 'notes') localAiDraft.notes = msg;
+
+    if (!localAiDraft.serviceType) {
+      localAiDraft.expected = 'serviceType';
+      return { replyText: 'ต้องการจองแบบไหนครับ?\n1️⃣ พิมพ์ "เข้าคลินิก" (45 นาที)\n2️⃣ พิมพ์ "ออนไลน์ 350" (1 ชม. • 350 บาท)' };
+    }
+    if (!localAiDraft.date) {
+      localAiDraft.expected = 'date';
+      return { replyText: `กรุณาเลือกวันที่สะดวกจากตารางว่างครับ:\n${availStr}\n(พิมพ์วันที่ เช่น "${openDays[0]?.date || '2026-12-17'} 18:00")` };
+    }
+    if (!localAiDraft.time) {
+      localAiDraft.expected = 'time';
+      const dObj = openDays.find(d => d.date === localAiDraft.date);
+      return { replyText: `สะดวกเวลาไหนครับ? (ว่าง: ${dObj ? dObj.availableTimes.join(', ') : '18:00, 19:00'} น.)` };
+    }
+    if (!localAiDraft.name) {
+      localAiDraft.expected = 'name';
+      return { replyText: '👤 ขอทราบชื่อ หรือชื่อเล่นของคุณครับ?' };
+    }
+    if (!localAiDraft.phone) {
+      localAiDraft.expected = 'phone';
+      return { replyText: '📞 ขอทราบเบอร์โทรศัพท์ติดต่อ (9-10 หลัก) ครับ?' };
+    }
+    if (!localAiDraft.lineId) {
+      localAiDraft.expected = 'lineId';
+      return { replyText: '💬 ขอทราบ LINE ID ของคุณครับ (หากไม่มี พิมพ์ "-")' };
+    }
+    if (!localAiDraft.notes) {
+      localAiDraft.expected = 'notes';
+      return { replyText: '📝 แจ้งประเด็นที่ต้องการปรึกษาเบื้องต้นสั้นๆ ได้เลยครับ' };
+    }
+
+    localAiDraft.expected = null;
+    localAiDraft.awaitingConfirm = true;
+    return {
+      replyText: `📋 ตรวจสอบข้อมูลก่อนส่งคำขอจองครับ:\n• บริการ: ${localAiDraft.serviceType === 'online_line' ? 'ออนไลน์ 1 ชม. (350฿)' : 'ที่คลินิก (45 นาที)'}\n• วัน-เวลา: ${localAiDraft.date} เวลา ${localAiDraft.time} น.\n• ชื่อ: ${localAiDraft.name} (${localAiDraft.phone})\n• ประเด็น: ${localAiDraft.notes}\n\n👉 พิมพ์ "ยืนยัน" เพื่อให้ AI ลงคิวเข้าระบบ (รอเจ้าหน้าที่กดยืนยันนัดหมาย) ครับ`
+    };
+  }
+
+  async function sendBookingChatMessage(messageText) {
+    const text = String(messageText || '').trim();
+    if (!text) return;
+
+    appendChatBubble(aiBookingMessages, 'user', text);
+    if (aiBookingInput) aiBookingInput.value = '';
+    if (aiBookingSendBtn) aiBookingSendBtn.disabled = true;
+    const typingEl = appendChatBubble(aiBookingMessages, 'assistant', 'กำลังตรวจสอบข้อมูลตารางนัดหมาย...');
+
+    try {
+      const res = await fetch('/api/ai-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'booking',
+          sessionId: getWebChatSessionId(),
+          message: text
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        // Fallback to local stateful Thai booking engine if cloud API is not active yet
+        const localRes = runLocalThaiBookingFallback(text);
+        typingEl.textContent = localRes.replyText;
+        if (localRes.bookingCreated && aiBookingCreatedCard && aiCreatedCodeText && aiCreatedLineBtn) {
+          aiCreatedCodeText.textContent = `✅ บันทึกคิว ${localRes.bookingCreated.code} (รอเจ้าหน้าที่ยืนยัน)`;
+          aiCreatedLineBtn.href = localRes.lineShareUrl;
+          aiBookingCreatedCard.style.display = 'flex';
+        }
+        return;
+      }
+
+      typingEl.textContent = data.replyText || 'ยินดีให้บริการครับ';
+
+      if (data.bookingCreated) {
+        await syncFromCloud();
+        if (aiBookingCreatedCard && aiCreatedCodeText && aiCreatedLineBtn) {
+          aiCreatedCodeText.textContent = `✅ บันทึกคิว ${data.bookingCreated.code} (รอเจ้าหน้าที่ยืนยัน)`;
+          if (data.lineShareUrl) aiCreatedLineBtn.href = data.lineShareUrl;
+          aiBookingCreatedCard.style.display = 'flex';
+        }
+        if (data.bookingCreated.serviceType === 'online_line' && counselingCodeInput) {
+          counselingCodeInput.value = data.bookingCreated.code;
+        }
+      }
+    } catch (err) {
+      const localRes = runLocalThaiBookingFallback(text);
+      typingEl.textContent = localRes.replyText;
+      if (localRes.bookingCreated && aiBookingCreatedCard && aiCreatedCodeText && aiCreatedLineBtn) {
+        aiCreatedCodeText.textContent = `✅ บันทึกคิว ${localRes.bookingCreated.code} (รอเจ้าหน้าที่ยืนยัน)`;
+        aiCreatedLineBtn.href = localRes.lineShareUrl;
+        aiBookingCreatedCard.style.display = 'flex';
+      }
+    } finally {
+      if (aiBookingSendBtn) aiBookingSendBtn.disabled = false;
+    }
+  }
+
+  if (aiBookingChatForm) {
+    aiBookingChatForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendBookingChatMessage(aiBookingInput.value);
+    });
+  }
+
+  document.querySelectorAll('.ai-chip-btn').forEach(chip => {
+    chip.addEventListener('click', () => {
+      sendBookingChatMessage(chip.dataset.prompt);
+    });
+  });
+
+  function stopCounselingTimer() {
+    if (counselingTimerInterval) {
+      clearInterval(counselingTimerInterval);
+      counselingTimerInterval = null;
+    }
+  }
+
+  function startCounselingTimer(expiresAtIso) {
+    stopCounselingTimer();
+    counselingExpiresAtMs = new Date(expiresAtIso).getTime();
+
+    const tick = () => {
+      const remSec = Math.max(0, Math.ceil((counselingExpiresAtMs - Date.now()) / 1000));
+      const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
+      const ss = String(remSec % 60).padStart(2, '0');
+      if (counselingTimerBadge) {
+        counselingTimerBadge.style.display = 'inline-block';
+        counselingTimerBadge.textContent = `⏱️ ${mm}:${ss}`;
+      }
+      if (remSec <= 0) {
+        stopCounselingTimer();
+        if (aiCounselingInput) {
+          aiCounselingInput.disabled = true;
+          aiCounselingInput.placeholder = 'ครบรอบเวลาปรึกษา 1 ชั่วโมงแล้ว';
+        }
+        if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
+        if (counselingStatusText) {
+          counselingStatusText.innerHTML = '🌸 <strong>ครบรอบเวลาให้คำปรึกษาออนไลน์ 1 ชั่วโมงแล้ว</strong> ขอบคุณที่ไว้วางใจ จุนใจ คลินิก ครับ';
+        }
+      }
+    };
+
+    tick();
+    counselingTimerInterval = setInterval(tick, 1000);
+  }
+
+  async function checkCounselingRoomStatus(codeArg) {
+    const code = String(codeArg || counselingCodeInput?.value || '').trim().toUpperCase();
+    if (!code) {
+      alert('กรุณากรอกรหัสคิวของคุณ (เช่น JJ-20261212-01)');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/ai-chat?code=${encodeURIComponent(code)}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.found) {
+        stopCounselingTimer();
+        counselingStatusBox?.classList.remove('active');
+        if (counselingTimerBadge) counselingTimerBadge.style.display = 'none';
+        if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
+        if (counselingStatusText) {
+          counselingStatusText.textContent = data.error || 'ไม่พบรหัสคิวนี้ในระบบ กรุณาตรวจสอบอีกครั้ง';
+        }
+        return;
+      }
+
+      activeCounselingCode = data.appointment.code;
+      if (data.promptpayInfo && counselingPromptPaySpan) {
+        counselingPromptPaySpan.textContent = data.promptpayInfo;
+      }
+      if (data.lineShareUrl && counselingSendSlipLineBtn) {
+        counselingSendSlipLineBtn.href = data.lineShareUrl;
+      }
+
+      if (data.appointment.serviceType !== 'online_line') {
+        stopCounselingTimer();
+        counselingStatusBox?.classList.remove('active');
+        if (counselingTimerBadge) counselingTimerBadge.style.display = 'none';
+        if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
+        counselingStatusText.innerHTML = `รหัส <strong>${data.appointment.code}</strong> เป็นคิวเข้าพบที่คลินิก (${data.appointment.thaiDate} ${data.appointment.time} น.)`;
+        return;
+      }
+
+      // Populate saved history if any
+      if (Array.isArray(data.history) && data.history.length > 0 && aiCounselingMessages) {
+        aiCounselingMessages.innerHTML = '';
+        data.history.forEach(m => appendChatBubble(aiCounselingMessages, m.role === 'assistant' ? 'assistant' : 'user', m.text));
+      }
+
+      if (data.sessionStatus === 'active' && data.expiresAt && data.remainingSeconds > 0) {
+        counselingStatusBox?.classList.add('active');
+        if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
+        counselingStatusText.innerHTML = `🟢 <strong>เปิดรอบให้คำปรึกษาออนไลน์แล้ว</strong> (${data.appointment.name} • รหัส ${data.appointment.code})`;
+        if (aiCounselingInput) {
+          aiCounselingInput.disabled = false;
+          aiCounselingInput.placeholder = 'พิมพ์เล่าเรื่องที่ต้องการระบายหรือขอคำแนะนำได้เลยครับ...';
+          aiCounselingInput.focus();
+        }
+        if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = false;
+        startCounselingTimer(data.expiresAt);
+      } else if (data.sessionStatus === 'expired') {
+        stopCounselingTimer();
+        counselingStatusBox?.classList.remove('active');
+        if (counselingTimerBadge) counselingTimerBadge.style.display = 'none';
+        if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
+        if (aiCounselingInput) aiCounselingInput.disabled = true;
+        if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
+        counselingStatusText.innerHTML = `🌸 รหัส <strong>${data.appointment.code}</strong> ครบรอบเวลาให้คำปรึกษา 1 ชั่วโมงแล้วครับ`;
+      } else {
+        stopCounselingTimer();
+        counselingStatusBox?.classList.remove('active');
+        if (counselingTimerBadge) counselingTimerBadge.style.display = 'none';
+        if (counselingPaymentActions) counselingPaymentActions.style.display = 'block';
+        if (aiCounselingInput) {
+          aiCounselingInput.disabled = true;
+          aiCounselingInput.placeholder = 'รอเจ้าหน้าที่กดยืนยันชำระ 350 บาท เพื่อเปิดห้องสนทนา 1 ชม.';
+        }
+        if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
+        counselingStatusText.innerHTML = `⏳ รหัส <strong>${data.appointment.code}</strong> รอยืนยันการชำระค่าบริการ <strong>350 บาท</strong>`;
+      }
+    } catch (err) {
+      if (counselingStatusText) {
+        counselingStatusText.textContent = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ตรวจสอบรหัสคิวได้ในขณะนี้';
+      }
+    }
+  }
+
+  if (checkCounselingCodeBtn) {
+    checkCounselingCodeBtn.addEventListener('click', () => checkCounselingRoomStatus());
+  }
+  if (refreshCounselingStatusBtn) {
+    refreshCounselingStatusBtn.addEventListener('click', () => checkCounselingRoomStatus(activeCounselingCode));
+  }
+
+  if (aiCounselingChatForm) {
+    aiCounselingChatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const text = aiCounselingInput.value.trim();
+      if (!text || !activeCounselingCode) return;
+
+      appendChatBubble(aiCounselingMessages, 'user', text);
+      aiCounselingInput.value = '';
+      aiCounselingSendBtn.disabled = true;
+      const typingEl = appendChatBubble(aiCounselingMessages, 'assistant', 'กำลังรับฟัง...');
+
+      try {
+        const res = await fetch('/api/ai-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'counseling',
+            bookingCode: activeCounselingCode,
+            message: text
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          typingEl.textContent = data.error || 'ไม่สามารถส่งข้อความได้ กรุณาตรวจสอบสถานะรหัสคิวอีกครั้ง';
+          return;
+        }
+        typingEl.textContent = data.replyText || 'ผมรับฟังอยู่นะครับ';
+        if (data.sessionStatus === 'expired') {
+          stopCounselingTimer();
+          aiCounselingInput.disabled = true;
+          aiCounselingSendBtn.disabled = true;
+          return;
+        }
+      } catch (err) {
+        typingEl.textContent = 'การเชื่อมต่อขัดข้องชั่วคราว กรุณาลองส่งข้อความอีกครั้งครับ';
+      } finally {
+        if (!aiCounselingInput.disabled) aiCounselingSendBtn.disabled = false;
+      }
+    });
+  }
+
   // --- Admin Portal Flow ---
   function isAdminLoggedIn() {
     return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
@@ -754,11 +1417,36 @@
   });
 
   // Admin PIN Login
-  adminLoginForm.addEventListener('submit', (e) => {
+  adminLoginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const enteredPin = adminPinInput.value.trim();
+
+    if (cloudEnabled) {
+      try {
+        const res = await fetch('/api/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify_pin', pin: enteredPin })
+        });
+        const data = await res.json();
+        if (data.valid) {
+          sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+          sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, enteredPin);
+          showAdminView();
+          return;
+        }
+      } catch (err) {
+        console.error('Admin PIN verify error:', err);
+      }
+      alert('รหัส PIN ไม่ถูกต้อง (ค่าเริ่มต้นคือ 1234)');
+      adminPinInput.value = '';
+      adminPinInput.focus();
+      return;
+    }
+
     if (enteredPin === state.adminPin) {
       sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
+      sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, enteredPin);
       showAdminView();
     } else {
       alert('รหัส PIN ไม่ถูกต้อง (ค่าเริ่มต้นคือ 1234)');
@@ -770,6 +1458,7 @@
   // Admin Logout
   adminLogoutBtn.addEventListener('click', () => {
     sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
     showAdminView();
   });
 
@@ -798,9 +1487,10 @@
     statPendingCount.textContent = state.appointments.filter(a => a.status === 'pending').length;
     statConfirmedCount.textContent = state.appointments.filter(a => a.status === 'confirmed').length;
 
-    // Table
+    // Table & Phase 3 Revenue Dashboard
     renderAdminAppointmentsTable();
     renderHolidaysAndBlocksList();
+    renderAdminRevenueDashboard();
   }
 
   function renderAdminAppointmentsTable() {
@@ -837,15 +1527,46 @@
         ? '<span style="color: var(--color-pine); font-weight: 600;">🌱 รายใหม่</span>'
         : '<span style="color: var(--color-peony-dark); font-weight: 600;">🌿 รายเก่า</span>';
 
+      const serviceBadge = item.serviceType === 'online_line'
+        ? `<br><span style="font-size: 0.75rem; color: #05963f; font-weight: 600;">💬 ออนไลน์ 1 ชม. (${item.priceThb || 350}฿)</span>`
+        : '<br><span style="font-size: 0.75rem; color: var(--color-text-muted);">🏥 คลินิก (45 น.)</span>';
+
+      const sourceTag = item.source === 'web_ai'
+        ? '<br><small style="color: #05963f;">🤖 แชท AI</small>'
+        : item.source === 'line_ai'
+        ? '<br><small style="color: #05963f;">🤖 LINE AI</small>'
+        : item.source === 'admin'
+        ? '<br><small style="color: var(--color-text-light);">👤 แอดมิน</small>'
+        : '';
+
+      const rescheduleNote = item.rescheduledFrom
+        ? `<br><small style="color: #B45309; font-weight: 600;">🔄 ขอเลื่อนจาก ${item.rescheduledFrom}</small>`
+        : '';
+
+      const isOnlineUnpaid = item.serviceType === 'online_line' && item.paymentStatus !== 'paid' && item.status !== 'cancelled';
+
       tr.innerHTML = `
-        <td><strong>${item.code}</strong></td>
-        <td>${thaiShort} <br><small style="color: var(--color-text-muted);">${item.time} - ${item.endTime} น.</small></td>
-        <td>${typeBadge}</td>
+        <td><strong>${item.code}</strong>${sourceTag}</td>
+        <td>${thaiShort} <br><small style="color: var(--color-text-muted);">${item.time} - ${item.endTime} น.</small>${rescheduleNote}</td>
+        <td>${typeBadge}${serviceBadge}</td>
         <td>${item.name}</td>
         <td><a href="tel:${item.phone}" style="color: var(--color-lake); font-weight: 600;">${item.phone}</a></td>
-        <td>${statusBadge}</td>
+        <td>${statusBadge}${item.serviceType === 'online_line' ? `<br><small style="color:${item.paymentStatus === 'paid' ? '#15803D' : '#B45309'};">${item.paymentStatus === 'paid' ? '💳 ชำระ 350฿ แล้ว' : '⏳ รอชำระ 350฿'}</small>` : ''}</td>
         <td>
           <div class="admin-action-btn-group">
+            <button class="btn-table-action" style="background: #E8F3EC; color: var(--color-pine);" data-action="view_summary" data-id="${item.id}" title="ดูบทสรุปประเด็นเคสโดย AI">
+              📝 สรุป AI
+            </button>
+            ${isOnlineUnpaid ? `
+              <button class="btn-table-action" style="background: #06C755; color: #FFF;" data-action="activate_online" data-id="${item.id}" title="ยืนยันชำระ 350 บาท และเปิดสิทธิ์สนทนา 1 ชม.">
+                เปิด 1 ชม.
+              </button>
+            ` : ''}
+            ${item.status === 'pending' && !isOnlineUnpaid ? `
+              <button class="btn-table-action" style="background: var(--color-pine); color: #FFF;" data-action="confirm" data-id="${item.id}" title="เจ้าหน้าที่ยืนยันการลงนัดคิวนี้">
+                ยืนยันนัด
+              </button>
+            ` : ''}
             ${item.status !== 'cancelled' ? `
               <button class="btn-table-action cancel" data-action="cancel" data-id="${item.id}" title="ยกเลิกคิวนี้">
                 ยกเลิก
@@ -871,9 +1592,121 @@
     });
   }
 
-  function handleAppointmentAction(action, id) {
+  let activeSummaryAptId = null;
+  const adminAiSummaryBox = document.getElementById('adminAiSummaryBox');
+  const adminAiSummaryTitle = document.getElementById('adminAiSummaryTitle');
+  const adminAiSummaryContent = document.getElementById('adminAiSummaryContent');
+  const adminRegenAiSummaryBtn = document.getElementById('adminRegenAiSummaryBtn');
+  const adminCloseAiSummaryBtn = document.getElementById('adminCloseAiSummaryBtn');
+
+  if (adminCloseAiSummaryBtn) {
+    adminCloseAiSummaryBtn.addEventListener('click', () => {
+      if (adminAiSummaryBox) adminAiSummaryBox.style.display = 'none';
+      activeSummaryAptId = null;
+    });
+  }
+
+  if (adminRegenAiSummaryBtn) {
+    adminRegenAiSummaryBtn.addEventListener('click', async () => {
+      if (!activeSummaryAptId) return;
+      adminRegenAiSummaryBtn.disabled = true;
+      adminRegenAiSummaryBtn.textContent = 'กำลังวิเคราะห์ด้วย AI...';
+      try {
+        if (cloudEnabled) {
+          const res = await fetch('/api/appointments', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+            body: JSON.stringify({ id: activeSummaryAptId, generateAiSummary: true })
+          });
+          const data = await res.json();
+          if (res.ok && data.appointment) {
+            await syncFromCloud();
+            adminAiSummaryContent.textContent = data.appointment.aiSummary || 'ไม่มีข้อมูลสรุป';
+          }
+        } else {
+          const target = state.appointments.find(a => a.id === activeSummaryAptId);
+          if (target) {
+            target.aiSummary = buildLocalCaseSummary(target);
+            saveState(state);
+            adminAiSummaryContent.textContent = target.aiSummary;
+          }
+        }
+      } finally {
+        adminRegenAiSummaryBtn.disabled = false;
+        adminRegenAiSummaryBtn.textContent = '🤖 วิเคราะห์สรุปใหม่ด้วย AI';
+      }
+    });
+  }
+
+  async function handleAppointmentAction(action, id) {
+    if (action === 'view_summary') {
+      const target = state.appointments.find(a => a.id === id);
+      if (!target || !adminAiSummaryBox) return;
+      activeSummaryAptId = id;
+      adminAiSummaryTitle.textContent = `📝 บทสรุปประเด็นเคสโดย AI — ${target.code} (${target.name})`;
+      adminAiSummaryContent.textContent = target.aiSummary || buildLocalCaseSummary(target);
+      adminAiSummaryBox.style.display = 'block';
+      adminAiSummaryBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+
+    if (action === 'activate_online') {
+      if (!confirm('ยืนยันว่าได้รับชำระเงิน 350 บาทแล้ว และเปิดสิทธิ์ให้คำปรึกษาออนไลน์ 1 ชั่วโมง?')) return;
+      if (cloudEnabled) {
+        const res = await fetch('/api/appointments', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+          body: JSON.stringify({ id, status: 'confirmed', paymentStatus: 'paid', activateOnlineSession: true })
+        });
+        if (!res.ok) {
+          alert('ไม่สามารถอัปเดตสถานะบนคลาวด์ได้');
+          return;
+        }
+        await syncFromCloud();
+        alert('ยืนยันชำระ 350 บาท และเปิดรอบปรึกษาออนไลน์ 1 ชม. เรียบร้อยแล้ว');
+        return;
+      }
+      const target = state.appointments.find(a => a.id === id);
+      if (target) {
+        target.status = 'confirmed';
+        target.paymentStatus = 'paid';
+        saveState(state);
+        renderAdminDashboard();
+        renderCalendar();
+      }
+      return;
+    }
+
+    if (action === 'confirm') {
+      if (cloudEnabled) {
+        await fetch('/api/appointments', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+          body: JSON.stringify({ id, status: 'confirmed' })
+        });
+        await syncFromCloud();
+        return;
+      }
+      const target = state.appointments.find(a => a.id === id);
+      if (target) {
+        target.status = 'confirmed';
+        saveState(state);
+        renderAdminDashboard();
+      }
+      return;
+    }
+
     if (action === 'cancel') {
       if (confirm('คุณต้องการยกเลิกการนัดหมายนี้หรือไม่?')) {
+        if (cloudEnabled) {
+          await fetch('/api/appointments', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+            body: JSON.stringify({ id, status: 'cancelled' })
+          });
+          await syncFromCloud();
+          return;
+        }
         const target = state.appointments.find(a => a.id === id);
         if (target) {
           target.status = 'cancelled';
@@ -885,6 +1718,14 @@
       }
     } else if (action === 'delete') {
       if (confirm('คำเตือน: คุณต้องการลบข้อมูลการนัดหมายนี้อย่างถาวรหรือไม่?')) {
+        if (cloudEnabled) {
+          await fetch(`/api/appointments?id=${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: { 'x-admin-pin': getSessionAdminPin() }
+          });
+          await syncFromCloud();
+          return;
+        }
         state.appointments = state.appointments.filter(a => a.id !== id);
         saveState(state);
         renderAdminDashboard();
@@ -905,7 +1746,16 @@
         <span>🗓️ ${h.date} (${h.reason})</span>
         <button style="color: var(--color-peony); font-weight: bold;" data-idx="${index}">✕</button>
       `;
-      pill.querySelector('button').addEventListener('click', () => {
+      pill.querySelector('button').addEventListener('click', async () => {
+        if (cloudEnabled) {
+          await fetch('/api/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+            body: JSON.stringify({ action: 'remove_holiday', date: h.date })
+          });
+          await syncFromCloud();
+          return;
+        }
         state.customHolidays.splice(index, 1);
         saveState(state);
         renderHolidaysAndBlocksList();
@@ -923,7 +1773,16 @@
         <span>🔒 ${b.date} เวลา ${b.time} น.</span>
         <button style="color: var(--color-peony); font-weight: bold;" data-idx="${index}">✕</button>
       `;
-      pill.querySelector('button').addEventListener('click', () => {
+      pill.querySelector('button').addEventListener('click', async () => {
+        if (cloudEnabled) {
+          await fetch('/api/schedule', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+            body: JSON.stringify({ action: 'unblock_slot', date: b.date, time: b.time })
+          });
+          await syncFromCloud();
+          return;
+        }
         state.blockedSlots.splice(index, 1);
         saveState(state);
         renderHolidaysAndBlocksList();
@@ -935,7 +1794,7 @@
   }
 
   // Add Special Holiday
-  document.getElementById('adminAddHolidayBtn').addEventListener('click', () => {
+  document.getElementById('adminAddHolidayBtn').addEventListener('click', async () => {
     const dateInput = document.getElementById('adminHolidayDateInput');
     const reasonInput = document.getElementById('adminHolidayReasonInput');
     if (!dateInput.value) {
@@ -943,33 +1802,51 @@
       return;
     }
     const reason = reasonInput.value.trim() || 'วันหยุดทำการพิเศษ';
-    state.customHolidays.push({ date: dateInput.value, reason: reason });
-    saveState(state);
+    if (cloudEnabled) {
+      await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+        body: JSON.stringify({ action: 'add_holiday', date: dateInput.value, reason })
+      });
+      await syncFromCloud();
+    } else {
+      state.customHolidays.push({ date: dateInput.value, reason: reason });
+      saveState(state);
+      renderHolidaysAndBlocksList();
+      renderCalendar();
+    }
     dateInput.value = '';
     reasonInput.value = '';
-    renderHolidaysAndBlocksList();
-    renderCalendar();
     alert('บันทึกวันหยุดทำการพิเศษเรียบร้อยแล้ว');
   });
 
   // Block Slot
-  document.getElementById('adminBlockSlotBtn').addEventListener('click', () => {
+  document.getElementById('adminBlockSlotBtn').addEventListener('click', async () => {
     const dateInput = document.getElementById('adminBlockDateInput');
     const timeInput = document.getElementById('adminBlockTimeInput');
     if (!dateInput.value || !timeInput.value) {
       alert('กรุณาระบุทั้งวันที่และเวลาที่ต้องการล็อก');
       return;
     }
-    state.blockedSlots.push({ date: dateInput.value, time: timeInput.value });
-    saveState(state);
-    renderHolidaysAndBlocksList();
-    renderCalendar();
-    renderSelectedDateSlots();
+    if (cloudEnabled) {
+      await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+        body: JSON.stringify({ action: 'block_slot', date: dateInput.value, time: timeInput.value })
+      });
+      await syncFromCloud();
+    } else {
+      state.blockedSlots.push({ date: dateInput.value, time: timeInput.value });
+      saveState(state);
+      renderHolidaysAndBlocksList();
+      renderCalendar();
+      renderSelectedDateSlots();
+    }
     alert(`ล็อกรอบเวลา ${timeInput.value} น. ของวันที่ ${dateInput.value} เรียบร้อยแล้ว`);
   });
 
   // Manual Phone-in Booking by Staff
-  document.getElementById('adminManualBookingForm').addEventListener('submit', (e) => {
+  document.getElementById('adminManualBookingForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const date = document.getElementById('manualDate').value;
     const time = document.getElementById('manualTime').value;
@@ -977,6 +1854,34 @@
     const name = document.getElementById('manualName').value.trim();
     const phone = document.getElementById('manualPhone').value.trim();
     const notes = document.getElementById('manualNotes').value.trim();
+
+    if (cloudEnabled) {
+      const res = await fetch('/api/appointments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+        body: JSON.stringify({
+          date,
+          time,
+          serviceType: 'in_clinic',
+          clientType,
+          name,
+          phone,
+          lineId: '-',
+          notes: notes ? `(ลงคิวโดยเจ้าหน้าที่) ${notes}` : '(ลงคิวโดยเจ้าหน้าที่)',
+          status: 'confirmed',
+          source: 'admin'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'ไม่สามารถลงบันทึกคิวได้');
+        return;
+      }
+      alert(`ลงบันทึกการนัดหมายรหัส ${data.appointment.code} สำเร็จ`);
+      document.getElementById('adminManualBookingForm').reset();
+      await syncFromCloud();
+      return;
+    }
 
     const cleanDate = date.replace(/-/g, '');
     const bookingCode = `JJ-${cleanDate}-M${Math.floor(10 + Math.random() * 90)}`;
@@ -987,12 +1892,14 @@
       date: date,
       time: time,
       endTime: time, // Admin custom time
+      serviceType: 'in_clinic',
       clientType: clientType,
       name: name,
       phone: phone,
       lineId: '-',
       notes: notes ? `(ลงคิวโดยเจ้าหน้าที่) ${notes}` : '(ลงคิวโดยเจ้าหน้าที่)',
       status: 'confirmed',
+      source: 'admin',
       createdAt: new Date().toISOString()
     };
 
@@ -1007,12 +1914,24 @@
   });
 
   // Change Admin PIN
-  document.getElementById('changePinForm').addEventListener('submit', (e) => {
+  document.getElementById('changePinForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     const newPin = document.getElementById('newPinInput').value.trim();
     if (newPin.length < 4) {
       alert('รหัส PIN ต้องมีความยาวอย่างน้อย 4 หลัก');
       return;
+    }
+    if (cloudEnabled) {
+      const res = await fetch('/api/schedule', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+        body: JSON.stringify({ action: 'update_pin', newPin })
+      });
+      if (!res.ok) {
+        alert('ไม่สามารถเปลี่ยนรหัส PIN บนคลาวด์ได้');
+        return;
+      }
+      sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, newPin);
     }
     state.adminPin = newPin;
     saveState(state);
@@ -1099,9 +2018,389 @@
     }
   });
 
-  document.getElementById('adminRefreshBtn').addEventListener('click', () => {
-    renderAdminDashboard();
+  document.getElementById('adminRefreshBtn').addEventListener('click', async () => {
+    if (cloudEnabled) {
+      await syncFromCloud();
+    } else {
+      renderAdminDashboard();
+    }
   });
+
+  // ==========================================================================
+  // Phase 3A: Admin Revenue Dashboard & Google Sheets Sync
+  // ==========================================================================
+  const revPaidTotal = document.getElementById('revPaidTotal');
+  const revPendingTotal = document.getElementById('revPendingTotal');
+  const revOnlineCount = document.getElementById('revOnlineCount');
+  const revClinicCount = document.getElementById('revClinicCount');
+  const adminMonthlyRevenueTbody = document.getElementById('adminMonthlyRevenueTbody');
+  const sheetsWebhookUrlInput = document.getElementById('sheetsWebhookUrlInput');
+  const customGeminiKeyInput = document.getElementById('customGeminiKeyInput');
+  const saveIntegrationConfigBtn = document.getElementById('saveIntegrationConfigBtn');
+  const syncGoogleSheetsNowBtn = document.getElementById('syncGoogleSheetsNowBtn');
+  const exportRevenueCsvBtn = document.getElementById('exportRevenueCsvBtn');
+  const sheetsSyncStatusMsg = document.getElementById('sheetsSyncStatusMsg');
+
+  function computeClientRevenueSummary(appointments = []) {
+    const active = appointments.filter(a => a.status !== 'cancelled');
+    const onlineList = active.filter(a => a.serviceType === 'online_line');
+    const clinicList = active.filter(a => a.serviceType !== 'online_line');
+    const paidThb = active
+      .filter(a => a.paymentStatus === 'paid')
+      .reduce((s, a) => s + (Number(a.priceThb) || 0), 0);
+    const pendingThb = onlineList
+      .filter(a => a.paymentStatus !== 'paid')
+      .reduce((s, a) => s + (Number(a.priceThb) || 350), 0);
+
+    const monthMap = {};
+    appointments.forEach(a => {
+      const mk = String(a.date || '').slice(0, 7) || 'ไม่ระบุ';
+      if (!monthMap[mk]) {
+        monthMap[mk] = { month: mk, total: 0, clinic: 0, online: 0, paidThb: 0, pendingThb: 0 };
+      }
+      monthMap[mk].total += 1;
+      if (a.status === 'cancelled') return;
+      if (a.serviceType === 'online_line') {
+        monthMap[mk].online += 1;
+        if (a.paymentStatus === 'paid') monthMap[mk].paidThb += Number(a.priceThb) || 350;
+        else monthMap[mk].pendingThb += Number(a.priceThb) || 350;
+      } else {
+        monthMap[mk].clinic += 1;
+      }
+    });
+
+    return {
+      paidThb,
+      pendingThb,
+      onlineCount: onlineList.length,
+      clinicCount: clinicList.length,
+      byMonth: Object.values(monthMap).sort((a, b) => b.month.localeCompare(a.month))
+    };
+  }
+
+  async function renderAdminRevenueDashboard() {
+    const rev = computeClientRevenueSummary(state.appointments);
+    if (revPaidTotal) revPaidTotal.textContent = `${rev.paidThb.toLocaleString()} ฿`;
+    if (revPendingTotal) revPendingTotal.textContent = `${rev.pendingThb.toLocaleString()} ฿`;
+    if (revOnlineCount) revOnlineCount.textContent = String(rev.onlineCount);
+    if (revClinicCount) revClinicCount.textContent = String(rev.clinicCount);
+
+    if (adminMonthlyRevenueTbody) {
+      if (rev.byMonth.length === 0) {
+        adminMonthlyRevenueTbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--color-text-muted);">ยังไม่มีข้อมูลรายเดือน</td></tr>';
+      } else {
+        adminMonthlyRevenueTbody.innerHTML = rev.byMonth.map(m => `
+          <tr>
+            <td><strong>${m.month}</strong></td>
+            <td>${m.total}</td>
+            <td>${m.clinic}</td>
+            <td>${m.online}</td>
+            <td style="color:#15803D;font-weight:700;">${m.paidThb.toLocaleString()} ฿</td>
+            <td style="color:#B45309;">${m.pendingThb.toLocaleString()} ฿</td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    if (cloudEnabled && isAdminLoggedIn() && sheetsWebhookUrlInput && !sheetsWebhookUrlInput.dataset.loaded) {
+      try {
+        const res = await fetch('/api/sheets-sync', {
+          headers: { 'x-admin-pin': getSessionAdminPin() }
+        });
+        if (res.ok) {
+          const d = await res.json();
+          if (d.sheetsWebhookUrl) sheetsWebhookUrlInput.value = d.sheetsWebhookUrl;
+          sheetsWebhookUrlInput.dataset.loaded = 'true';
+        }
+      } catch {}
+    } else if (!cloudEnabled && sheetsWebhookUrlInput) {
+      const savedLocalUrl = localStorage.getItem('junejai_sheets_webhook_url') || '';
+      if (savedLocalUrl && !sheetsWebhookUrlInput.value) sheetsWebhookUrlInput.value = savedLocalUrl;
+    }
+  }
+
+  if (saveIntegrationConfigBtn) {
+    saveIntegrationConfigBtn.addEventListener('click', async () => {
+      const urlVal = (sheetsWebhookUrlInput?.value || '').trim();
+      const keyVal = (customGeminiKeyInput?.value || '').trim();
+      localStorage.setItem('junejai_sheets_webhook_url', urlVal);
+
+      if (cloudEnabled) {
+        const res = await fetch('/api/sheets-sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+          body: JSON.stringify({ action: 'save_config', sheetsWebhookUrl: urlVal, geminiApiKey: keyVal })
+        });
+        if (res.ok) {
+          if (customGeminiKeyInput) customGeminiKeyInput.value = '';
+          if (sheetsSyncStatusMsg) sheetsSyncStatusMsg.innerHTML = '<span style="color:#15803D;font-weight:600;">✅ บันทึกค่าการเชื่อมต่อลงฐานข้อมูลคลาวด์เรียบร้อยแล้ว</span>';
+          return;
+        }
+      }
+      if (sheetsSyncStatusMsg) sheetsSyncStatusMsg.innerHTML = '<span style="color:#15803D;font-weight:600;">✅ บันทึกค่าการเชื่อมต่อเรียบร้อยแล้ว</span>';
+    });
+  }
+
+  if (syncGoogleSheetsNowBtn) {
+    syncGoogleSheetsNowBtn.addEventListener('click', async () => {
+      const urlVal = (sheetsWebhookUrlInput?.value || '').trim();
+      syncGoogleSheetsNowBtn.disabled = true;
+      if (sheetsSyncStatusMsg) sheetsSyncStatusMsg.textContent = '⏳ กำลังส่งข้อมูลการจองและรายได้ไปยัง Google Sheets...';
+      try {
+        if (cloudEnabled) {
+          const res = await fetch('/api/sheets-sync', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-admin-pin': getSessionAdminPin() },
+            body: JSON.stringify({ action: 'sync_now', sheetsWebhookUrl: urlVal })
+          });
+          const data = await res.json();
+          if (data.synced) {
+            sheetsSyncStatusMsg.innerHTML = `<span style="color:#15803D;font-weight:600;">✅ ซิงค์ข้อมูล ${data.syncedCount} รายการเข้า Google Sheets เรียบร้อยแล้ว!</span>`;
+          } else {
+            sheetsSyncStatusMsg.innerHTML = `<span style="color:#B45309;">⚠️ ${data.reason || 'ยังไม่ได้ตั้งค่า Web App URL'}</span>`;
+          }
+        } else {
+          sheetsSyncStatusMsg.innerHTML = '<span style="color:#B45309;">⚠️ เมื่อ Deploy บน Vercel และใส่ลิงก์ Apps Script URL ระบบจะซิงค์ขึ้น Google Sheets อัตโนมัติ (ระหว่างนี้กดปุ่มดาวน์โหลด CSV ด้านขวาได้ทันที)</span>';
+        }
+      } catch (err) {
+        sheetsSyncStatusMsg.textContent = 'เกิดข้อผิดพลาดในการซิงค์ Google Sheets';
+      } finally {
+        syncGoogleSheetsNowBtn.disabled = false;
+      }
+    });
+  }
+
+  if (exportRevenueCsvBtn) {
+    exportRevenueCsvBtn.addEventListener('click', () => {
+      let csv = 'data:text/csv;charset=utf-8,\uFEFF';
+      csv += 'BookingCode,Date,Time,ServiceType,Status,PriceTHB,PaymentStatus,Name,Phone,LineID,RescheduledFrom,Notes\n';
+      state.appointments.forEach(a => {
+        csv += [
+          `"${a.code}"`,
+          `"${a.date}"`,
+          `"${a.time}-${a.endTime}"`,
+          `"${a.serviceType === 'online_line' ? 'Online 1Hr (350B)' : 'In-Clinic (45m)'}"`,
+          `"${a.status}"`,
+          `"${a.priceThb || 0}"`,
+          `"${a.paymentStatus || '-'}"`,
+          `"${a.name}"`,
+          `"${a.phone}"`,
+          `"${a.lineId || '-'}"`,
+          `"${a.rescheduledFrom || '-'}"`,
+          `"${(a.notes || '').replace(/"/g, '""')}"`
+        ].join(',') + '\n';
+      });
+      const link = document.createElement('a');
+      link.setAttribute('href', encodeURI(csv));
+      link.setAttribute('download', `JuneJai_Bookings_Revenue_${formatDateKey(new Date())}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+  }
+
+  // ==========================================================================
+  // Phase 3B: Customer Self-Service Booking Lookup & Reschedule Modal
+  // (Strictly NO customer confirmation — always resets status to 'pending'!)
+  // ==========================================================================
+  const lookupModalOverlay = document.getElementById('lookupModalOverlay');
+  const openLookupModalBtn = document.getElementById('openLookupModalBtn');
+  const openLookupInlineBtn = document.getElementById('openLookupInlineBtn');
+  const closeLookupModalBtn = document.getElementById('closeLookupModalBtn');
+  const bookingLookupForm = document.getElementById('bookingLookupForm');
+  const lookupCodeInput = document.getElementById('lookupCodeInput');
+  const lookupPhoneInput = document.getElementById('lookupPhoneInput');
+  const lookupErrorBox = document.getElementById('lookupErrorBox');
+  const lookupResultBox = document.getElementById('lookupResultBox');
+  const lookupResCode = document.getElementById('lookupResCode');
+  const lookupResStatusBadge = document.getElementById('lookupResStatusBadge');
+  const lookupResName = document.getElementById('lookupResName');
+  const lookupResService = document.getElementById('lookupResService');
+  const lookupResDateTime = document.getElementById('lookupResDateTime');
+  const lookupResHistoryNote = document.getElementById('lookupResHistoryNote');
+  const lookupRescheduleSection = document.getElementById('lookupRescheduleSection');
+  const bookingRescheduleForm = document.getElementById('bookingRescheduleForm');
+  const rescheduleDateSelect = document.getElementById('rescheduleDateSelect');
+  const rescheduleTimeSelect = document.getElementById('rescheduleTimeSelect');
+  const rescheduleReasonInput = document.getElementById('rescheduleReasonInput');
+
+  let currentLookupApt = null;
+  let currentLookupPhone = '';
+  let lookupAvailableDays = [];
+
+  function openLookupModal() {
+    if (!lookupModalOverlay) return;
+    lookupModalOverlay.classList.add('active');
+    if (lookupCodeInput) lookupCodeInput.focus();
+  }
+
+  function closeLookupModal() {
+    if (lookupModalOverlay) lookupModalOverlay.classList.remove('active');
+  }
+
+  if (openLookupModalBtn) openLookupModalBtn.addEventListener('click', openLookupModal);
+  if (openLookupInlineBtn) openLookupInlineBtn.addEventListener('click', openLookupModal);
+  if (closeLookupModalBtn) closeLookupModalBtn.addEventListener('click', closeLookupModal);
+  if (lookupModalOverlay) {
+    lookupModalOverlay.addEventListener('click', (e) => {
+      if (e.target === lookupModalOverlay) closeLookupModal();
+    });
+  }
+
+  function populateRescheduleSelectors(availDays) {
+    lookupAvailableDays = availDays;
+    if (!rescheduleDateSelect || !rescheduleTimeSelect) return;
+    rescheduleDateSelect.innerHTML = '';
+    availDays.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.date;
+      opt.textContent = d.thaiDate;
+      rescheduleDateSelect.appendChild(opt);
+    });
+    const updateTimes = () => {
+      const chosen = lookupAvailableDays.find(d => d.date === rescheduleDateSelect.value);
+      rescheduleTimeSelect.innerHTML = '';
+      (chosen?.availableTimes || []).forEach(t => {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = `${t} น.`;
+        rescheduleTimeSelect.appendChild(opt);
+      });
+    };
+    rescheduleDateSelect.onchange = updateTimes;
+    updateTimes();
+  }
+
+  function renderLookupAppointmentCard(apt, availDays) {
+    currentLookupApt = apt;
+    if (lookupErrorBox) lookupErrorBox.style.display = 'none';
+    if (lookupResultBox) lookupResultBox.style.display = 'block';
+
+    lookupResCode.textContent = apt.code;
+    lookupResName.textContent = apt.name;
+    lookupResService.textContent = apt.serviceType === 'online_line'
+      ? `💬 ปรึกษาออนไลน์ 1 ชม. (${apt.priceThb || 350} บาท)`
+      : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+    const dtText = apt.thaiDate || formatThaiFullDate(parseDateKey(apt.date));
+    lookupResDateTime.textContent = `${dtText} เวลา ${apt.time} - ${apt.endTime} น.`;
+
+    if (apt.status === 'confirmed') {
+      lookupResStatusBadge.className = 'slot-status-badge avail';
+      lookupResStatusBadge.textContent = '✅ เจ้าหน้าที่ยืนยันนัดแล้ว';
+    } else if (apt.status === 'cancelled') {
+      lookupResStatusBadge.className = 'slot-status-badge booked';
+      lookupResStatusBadge.textContent = '❌ ยกเลิกแล้ว';
+    } else {
+      lookupResStatusBadge.className = 'slot-status-badge blocked';
+      lookupResStatusBadge.textContent = '⏳ รอเจ้าหน้าที่ยืนยันการลงนัด';
+    }
+
+    if (lookupResHistoryNote) {
+      lookupResHistoryNote.textContent = apt.rescheduledFrom
+        ? `🔄 เคยขอเลื่อนมาจาก: ${apt.rescheduledFrom}`
+        : '';
+    }
+
+    if (lookupRescheduleSection) {
+      lookupRescheduleSection.style.display = apt.status === 'cancelled' ? 'none' : 'block';
+    }
+    populateRescheduleSelectors(availDays);
+  }
+
+  if (bookingLookupForm) {
+    bookingLookupForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = (lookupCodeInput.value || '').trim().toUpperCase();
+      const phone = (lookupPhoneInput.value || '').replace(/\D/g, '');
+      currentLookupPhone = phone;
+
+      if (cloudEnabled) {
+        try {
+          const res = await fetch(`/api/booking-lookup?code=${encodeURIComponent(code)}&phone=${encodeURIComponent(phone)}`, { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.found) {
+            lookupResultBox.style.display = 'none';
+            lookupErrorBox.textContent = data.error || 'ไม่พบข้อมูลคิว หรือเบอร์โทรไม่ตรงกัน';
+            lookupErrorBox.style.display = 'block';
+            return;
+          }
+          renderLookupAppointmentCard(data.appointment, data.upcomingAvailability || []);
+          return;
+        } catch (err) {
+          console.error('Lookup cloud error:', err);
+        }
+      }
+
+      // Local fallback lookup
+      const found = state.appointments.find(a => a.code.toUpperCase() === code);
+      if (!found || !String(found.phone).replace(/\D/g, '').endsWith(phone)) {
+        lookupResultBox.style.display = 'none';
+        lookupErrorBox.textContent = 'ไม่พบรหัสคิวนี้ หรือเบอร์โทรศัพท์ไม่ตรงกับที่ใช้จองครับ';
+        lookupErrorBox.style.display = 'block';
+        return;
+      }
+      renderLookupAppointmentCard(found, getLocalOpenDays(14));
+    });
+  }
+
+  if (bookingRescheduleForm) {
+    bookingRescheduleForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentLookupApt) return;
+      const newDate = rescheduleDateSelect.value;
+      const newTime = rescheduleTimeSelect.value;
+      const reason = (rescheduleReasonInput.value || '').trim();
+
+      if (!newDate || !newTime) {
+        alert('กรุณาเลือกวันและเวลาใหม่ที่ต้องการเลื่อน');
+        return;
+      }
+
+      if (cloudEnabled) {
+        const res = await fetch('/api/booking-lookup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: currentLookupApt.code,
+            phone: currentLookupPhone,
+            newDate,
+            newTime,
+            reason
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'ไม่สามารถเลื่อนนัดหมายได้');
+          return;
+        }
+        await syncFromCloud();
+        renderLookupAppointmentCard(data.appointment, getLocalOpenDays(14));
+        rescheduleReasonInput.value = '';
+        alert('✅ บันทึกคำขอเลื่อนนัดเรียบร้อยแล้ว!\nสถานะปัจจุบัน: รอเจ้าหน้าที่คลินิกตรวจสอบและกดยืนยันการลงนัด');
+        return;
+      }
+
+      // Local fallback reschedule -> strictly force status = 'pending'!
+      const target = state.appointments.find(a => a.code === currentLookupApt.code);
+      if (target) {
+        const prevStr = `${target.date} (${target.time} น.)`;
+        const [hh] = newTime.split(':').map(Number);
+        target.date = newDate;
+        target.time = newTime;
+        target.endTime = target.serviceType === 'online_line' ? `${String(hh + 1).padStart(2, '0')}:00` : `${String(hh).padStart(2, '0')}:45`;
+        target.rescheduledFrom = prevStr;
+        target.rescheduleCount = (target.rescheduleCount || 0) + 1;
+        target.status = 'pending'; // STRICT RULE: Reset to pending for staff confirmation!
+        if (reason) target.notes = `${target.notes} [ขอเลื่อนจาก ${prevStr}: ${reason}]`;
+        saveState(state);
+        renderCalendar();
+        renderSelectedDateSlots();
+        renderLookupAppointmentCard(target, getLocalOpenDays(14));
+        rescheduleReasonInput.value = '';
+        alert('✅ บันทึกคำขอเลื่อนนัดเรียบร้อยแล้ว!\nสถานะปัจจุบัน: รอเจ้าหน้าที่คลินิกตรวจสอบและกดยืนยันการลงนัด');
+      }
+    });
+  }
 
   // --- Initial Page Bootstrapping ---
   function init() {
@@ -1114,9 +2413,17 @@
     if (blockDateInput) blockDateInput.value = todayStr;
     if (manualDateInput) manualDateInput.value = todayStr;
 
-    // Render Calendar & Slots
+    // Render Calendar & Slots immediately, then sync live data from Supabase Cloud
     renderCalendar();
     renderSelectedDateSlots();
+    syncFromCloud();
+
+    // Auto-refresh when returning to browser tab
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && cloudEnabled) {
+        syncFromCloud();
+      }
+    });
   }
 
   // Run init on DOM Ready
