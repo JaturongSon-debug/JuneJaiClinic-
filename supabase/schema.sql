@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS public.appointments (
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'confirmed', 'cancelled', 'completed')),
   source TEXT NOT NULL DEFAULT 'web'
-    CHECK (source IN ('web', 'web_ai', 'line_ai', 'admin')),
+    CHECK (source IN ('web', 'web_ai', 'line_ai', 'phone', 'admin')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

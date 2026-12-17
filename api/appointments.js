@@ -67,14 +67,17 @@ export async function POST(request) {
       status
     } = body || {};
 
-    if (!date || !time || !name || !phone || !lineId) {
+    const resolvedLineId = String(lineId || (source === 'phone' ? '-' : '')).trim();
+
+    if (!date || !time || !name || !phone || !resolvedLineId) {
       return Response.json(
-        { error: 'กรุณากรอกข้อมูลการจองให้ครบถ้วน (วันที่, เวลา, ชื่อ, เบอร์โทร, LINE ID)' },
+        { error: 'กรุณากรอกข้อมูลการจองให้ครบถ้วน (วันที่, เวลา, ชื่อ, เบอร์โทร)' },
         { status: 400 }
       );
     }
 
-    const isAdminSource = source === 'admin';
+    const hasAdminPinHeader = Boolean(request.headers.get('x-admin-pin'));
+    const isAdminSource = source === 'admin' || (source === 'phone' && hasAdminPinHeader);
     if (isAdminSource) {
       const ok = await verifyAdmin(request);
       if (!ok) {
@@ -111,8 +114,9 @@ export async function POST(request) {
       []
     );
 
-    // STRICT RULE: Customer bookings ALWAYS start as 'pending' (staff must confirm!)
+    // STRICT RULE: Customer bookings (web or phone callback request) ALWAYS start as 'pending' (staff must confirm!)
     const initialStatus = isAdminSource ? status || 'confirmed' : 'pending';
+    const resolvedSource = source === 'phone' ? 'phone' : isAdminSource ? 'admin' : 'web';
 
     const created = await createAppointment({
       id: `apt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -127,11 +131,11 @@ export async function POST(request) {
       clientType: clientType === 'returning' ? 'returning' : 'new',
       name: String(name).trim(),
       phone: String(phone).trim(),
-      lineId: String(lineId).trim(),
+      lineId: resolvedLineId,
       notes: cleanNotes,
       aiSummary: initialSummary,
       status: initialStatus,
-      source: isAdminSource ? 'admin' : 'web'
+      source: resolvedSource
     });
 
     if (isOnline) {

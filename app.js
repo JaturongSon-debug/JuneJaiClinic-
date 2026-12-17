@@ -1614,7 +1614,9 @@
         ? `<br><span style="font-size: 0.75rem; color: #05963f; font-weight: 600;">${svc.shortLabel}</span>`
         : '<br><span style="font-size: 0.75rem; color: var(--color-text-muted);">🏥 คลินิก (45 น.)</span>';
 
-      const sourceTag = item.source === 'web_ai'
+      const sourceTag = item.source === 'phone'
+        ? '<br><small style="color: var(--color-peony-dark); font-weight: 600;">📞 โทรจอง</small>'
+        : item.source === 'web_ai'
         ? '<br><small style="color: #05963f;">🤖 แชท AI</small>'
         : item.source === 'line_ai'
         ? '<br><small style="color: #05963f;">🤖 LINE AI</small>'
@@ -1936,6 +1938,8 @@
     e.preventDefault();
     const date = document.getElementById('manualDate').value;
     const time = document.getElementById('manualTime').value;
+    const serviceType = document.getElementById('manualServiceType')?.value || 'in_clinic';
+    const svc = getClientServiceInfo(serviceType);
     const clientType = document.getElementById('manualClientType').value;
     const name = document.getElementById('manualName').value.trim();
     const phone = document.getElementById('manualPhone').value.trim();
@@ -1948,14 +1952,14 @@
         body: JSON.stringify({
           date,
           time,
-          serviceType: 'in_clinic',
+          serviceType,
           clientType,
           name,
           phone,
           lineId: '-',
-          notes: notes ? `(ลงคิวโดยเจ้าหน้าที่) ${notes}` : '(ลงคิวโดยเจ้าหน้าที่)',
+          notes: notes ? `(โทรจองผ่านเจ้าหน้าที่) ${notes}` : '(โทรจองผ่านเจ้าหน้าที่)',
           status: 'confirmed',
-          source: 'admin'
+          source: 'phone'
         })
       });
       const data = await res.json();
@@ -1963,36 +1967,43 @@
         alert(data.error || 'ไม่สามารถลงบันทึกคิวได้');
         return;
       }
-      alert(`ลงบันทึกการนัดหมายรหัส ${data.appointment.code} สำเร็จ`);
+      alert(`ลงบันทึกการนัดหมายทางโทรศัพท์ รหัส ${data.appointment.code} สำเร็จ`);
       document.getElementById('adminManualBookingForm').reset();
       await syncFromCloud();
       return;
     }
 
     const cleanDate = date.replace(/-/g, '');
-    const bookingCode = `JJ-${cleanDate}-M${Math.floor(10 + Math.random() * 90)}`;
+    const bookingCode = `JJ-${cleanDate}-P${Math.floor(10 + Math.random() * 90)}`;
+    const [hh, mm] = time.split(':').map(Number);
+    const totalM = hh * 60 + mm + svc.durationMinutes;
+    const endTime = `${String(Math.floor(totalM / 60) % 24).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
 
     const newAppointment = {
       id: 'JJ-' + Date.now().toString(),
       code: bookingCode,
       date: date,
       time: time,
-      endTime: time, // Admin custom time
-      serviceType: 'in_clinic',
+      endTime: endTime,
+      serviceType: svc.code,
+      durationMinutes: svc.durationMinutes,
+      priceThb: svc.priceThb,
+      paymentStatus: svc.isPaidOnline ? 'unpaid' : 'not_required',
       clientType: clientType,
       name: name,
       phone: phone,
       lineId: '-',
-      notes: notes ? `(ลงคิวโดยเจ้าหน้าที่) ${notes}` : '(ลงคิวโดยเจ้าหน้าที่)',
+      notes: notes ? `(โทรจองผ่านเจ้าหน้าที่) ${notes}` : '(โทรจองผ่านเจ้าหน้าที่)',
+      aiSummary: buildLocalCaseSummary({ name, notes }),
       status: 'confirmed',
-      source: 'admin',
+      source: 'phone',
       createdAt: new Date().toISOString()
     };
 
     state.appointments.push(newAppointment);
     saveState(state);
 
-    alert(`ลงบันทึกการนัดหมายรหัส ${bookingCode} สำเร็จ`);
+    alert(`ลงบันทึกการนัดหมายทางโทรศัพท์ รหัส ${bookingCode} สำเร็จ`);
     document.getElementById('adminManualBookingForm').reset();
     renderAdminDashboard();
     renderCalendar();
@@ -2487,6 +2498,248 @@
         rescheduleReasonInput.value = '';
         alert('✅ บันทึกคำขอเลื่อนนัดเรียบร้อยแล้ว!\nสถานะปัจจุบัน: รอเจ้าหน้าที่คลินิกตรวจสอบและกดยืนยันการลงนัด');
       }
+    });
+  }
+
+  // ==========================================================================
+  // Phone Booking & Request Callback Modal (การโทรจองคิวภายในเว็บไซต์)
+  // ==========================================================================
+  const phoneBookingModalOverlay = document.getElementById('phoneBookingModalOverlay');
+  const closePhoneBookingModalBtn = document.getElementById('closePhoneBookingModalBtn');
+  const copyClinicPhoneBtn = document.getElementById('copyClinicPhoneBtn');
+  const phoneAvailQuickList = document.getElementById('phoneAvailQuickList');
+  const phoneCallbackBookingForm = document.getElementById('phoneCallbackBookingForm');
+  const phoneBookNameInput = document.getElementById('phoneBookNameInput');
+  const phoneBookTelInput = document.getElementById('phoneBookTelInput');
+  const phoneBookServiceType = document.getElementById('phoneBookServiceType');
+  const phoneBookDateSelect = document.getElementById('phoneBookDateSelect');
+  const phoneBookTimeSelect = document.getElementById('phoneBookTimeSelect');
+  const phoneBookNotesInput = document.getElementById('phoneBookNotesInput');
+  const submitPhoneCallbackBtn = document.getElementById('submitPhoneCallbackBtn');
+
+  function populatePhoneBookingAvailability() {
+    const openDays = getLocalOpenDays(14);
+    if (phoneAvailQuickList) {
+      if (openDays.length === 0) {
+        phoneAvailQuickList.textContent = 'ขณะนี้รอบใน 14 วันข้างหน้าเต็มแล้ว สามารถโทรสอบถามรอบเพิ่มเติมกับเจ้าหน้าที่ได้ครับ';
+      } else {
+        phoneAvailQuickList.innerHTML = openDays
+          .slice(0, 4)
+          .map(d => `<div>• <strong>${d.thaiDate}:</strong> ว่าง ${d.availableTimes.join(', ')} น.</div>`)
+          .join('');
+      }
+    }
+
+    if (phoneBookDateSelect && phoneBookTimeSelect) {
+      phoneBookDateSelect.innerHTML = '';
+      openDays.forEach(d => {
+        const opt = document.createElement('option');
+        opt.value = d.date;
+        opt.textContent = d.thaiDate;
+        phoneBookDateSelect.appendChild(opt);
+      });
+
+      if (selectedDateStr && openDays.some(d => d.date === selectedDateStr)) {
+        phoneBookDateSelect.value = selectedDateStr;
+      }
+
+      const syncPhoneTimes = () => {
+        const chosen = openDays.find(d => d.date === phoneBookDateSelect.value);
+        phoneBookTimeSelect.innerHTML = '';
+        (chosen?.availableTimes || []).forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t;
+          opt.textContent = `${t} น.`;
+          phoneBookTimeSelect.appendChild(opt);
+        });
+        if (selectedSlot && (chosen?.availableTimes || []).includes(selectedSlot.time)) {
+          phoneBookTimeSelect.value = selectedSlot.time;
+        }
+      };
+
+      phoneBookDateSelect.onchange = syncPhoneTimes;
+      syncPhoneTimes();
+    }
+
+    if (phoneBookServiceType && preselectedServiceType) {
+      phoneBookServiceType.value = preselectedServiceType;
+    }
+  }
+
+  function openPhoneBookingModal() {
+    if (!phoneBookingModalOverlay) return;
+    populatePhoneBookingAvailability();
+    phoneBookingModalOverlay.classList.add('active');
+  }
+
+  function closePhoneBookingModal() {
+    if (phoneBookingModalOverlay) phoneBookingModalOverlay.classList.remove('active');
+  }
+
+  [
+    'openPhoneBookingHeaderBtn',
+    'openPhoneBookingHeroBtn',
+    'openPhoneBookingPaneBtn',
+    'openPhoneBookingBannerBtn',
+    'openPhoneFloatingBtn'
+  ].forEach(btnId => {
+    const el = document.getElementById(btnId);
+    if (el) el.addEventListener('click', openPhoneBookingModal);
+  });
+
+  if (closePhoneBookingModalBtn) closePhoneBookingModalBtn.addEventListener('click', closePhoneBookingModal);
+  if (phoneBookingModalOverlay) {
+    phoneBookingModalOverlay.addEventListener('click', (e) => {
+      if (e.target === phoneBookingModalOverlay) closePhoneBookingModal();
+    });
+  }
+
+  if (copyClinicPhoneBtn) {
+    copyClinicPhoneBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText('0804795449');
+        copyClinicPhoneBtn.textContent = '✅ คัดลอก 080-479-5449 แล้ว';
+        setTimeout(() => {
+          copyClinicPhoneBtn.textContent = '📋 คัดลอกเบอร์';
+        }, 2200);
+      } catch {
+        alert('เบอร์โทรคลินิก: 080-479-5449');
+      }
+    });
+  }
+
+  if (phoneCallbackBookingForm) {
+    phoneCallbackBookingForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fullName = (phoneBookNameInput?.value || '').trim();
+      const phone = (phoneBookTelInput?.value || '').trim();
+      const serviceType = phoneBookServiceType?.value || 'in_clinic';
+      const dateStr = phoneBookDateSelect?.value || '';
+      const timeStr = phoneBookTimeSelect?.value || '';
+      const rawNote = (phoneBookNotesInput?.value || '').trim();
+
+      if (!fullName || !phone || !dateStr || !timeStr) {
+        alert('กรุณากรอกชื่อ เบอร์โทรศัพท์ และเลือกวัน-เวลาที่ต้องการให้ครบถ้วน');
+        return;
+      }
+
+      const svc = getClientServiceInfo(serviceType);
+      const isOnline = svc.isPaidOnline;
+      const notes = rawNote
+        ? `[ขอโทรจอง / ให้เจ้าหน้าที่โทรกลับ] ${rawNote}`
+        : '[ขอโทรจอง / ให้เจ้าหน้าที่โทรกลับเพื่อยืนยันนัด]';
+
+      const [hh, mm] = timeStr.split(':').map(Number);
+      const totalM = hh * 60 + mm + svc.durationMinutes;
+      const endTime = `${String(Math.floor(totalM / 60) % 24).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
+
+      let createdAppointment = null;
+      let promptpayInfo = 'พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)';
+
+      if (cloudEnabled) {
+        if (submitPhoneCallbackBtn) {
+          submitPhoneCallbackBtn.disabled = true;
+          submitPhoneCallbackBtn.textContent = 'กำลังบันทึกคิวขอโทรจองลงระบบ...';
+        }
+        try {
+          const res = await fetch('/api/appointments', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              date: dateStr,
+              time: timeStr,
+              serviceType,
+              clientType: 'new',
+              name: fullName,
+              phone,
+              lineId: '-',
+              notes,
+              source: 'phone'
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            alert(data.error || 'ไม่สามารถบันทึกคิวโทรจองได้ กรุณาเลือกรอบเวลาอื่น');
+            await syncFromCloud();
+            populatePhoneBookingAvailability();
+            return;
+          }
+          createdAppointment = data.appointment;
+          if (data.promptpayInfo) promptpayInfo = data.promptpayInfo;
+          state.appointments.push(createdAppointment);
+          saveState(state);
+        } catch (err) {
+          alert('การเชื่อมต่อคลาวด์ขัดข้อง กรุณาโทร 080-479-5449 ได้โดยตรงครับ');
+          return;
+        } finally {
+          if (submitPhoneCallbackBtn) {
+            submitPhoneCallbackBtn.disabled = false;
+            submitPhoneCallbackBtn.textContent = '📲 บันทึกคิวขอโทรจอง & ให้เจ้าหน้าที่โทรกลับยืนยันนัด';
+          }
+        }
+      } else {
+        const cleanDate = dateStr.replace(/-/g, '');
+        const bookingCode = `JJ-${cleanDate}-P${Math.floor(10 + Math.random() * 90)}`;
+        createdAppointment = {
+          id: 'JJ-PH-' + Date.now(),
+          code: bookingCode,
+          date: dateStr,
+          time: timeStr,
+          endTime,
+          serviceType,
+          durationMinutes: svc.durationMinutes,
+          priceThb: svc.priceThb,
+          paymentStatus: isOnline ? 'unpaid' : 'not_required',
+          clientType: 'new',
+          name: fullName,
+          phone,
+          lineId: '-',
+          notes,
+          aiSummary: buildLocalCaseSummary({ name: fullName, notes }),
+          status: 'pending', // STRICT RULE: Staff must call & confirm!
+          source: 'phone',
+          createdAt: new Date().toISOString()
+        };
+        state.appointments.push(createdAppointment);
+        saveState(state);
+      }
+
+      closePhoneBookingModal();
+      phoneCallbackBookingForm.reset();
+
+      const selDate = parseDateKey(dateStr);
+      confirmedBookingCode.textContent = createdAppointment.code;
+      confirmedDateTimeText.textContent = `${formatThaiFullDate(selDate)} เวลา ${timeStr} - ${endTime} น. (รอเจ้าหน้าที่โทรยืนยัน)`;
+      if (confirmedServiceLabel) confirmedServiceLabel.textContent = `📞 โทรจอง • ${svc.label}`;
+
+      if (successPaymentNotice) {
+        successPaymentNotice.style.display = isOnline ? 'block' : 'none';
+        if (successPaymentTitle && isOnline) {
+          successPaymentTitle.textContent = `💳 ชำระค่าบริการ ${svc.priceThb} บาท (${svc.shortLabel}):`;
+        }
+        if (successPromptPayText) successPromptPayText.textContent = promptpayInfo;
+      }
+
+      const openCounselingFromSuccess = document.getElementById('openCounselingRoomFromSuccessBtn');
+      if (openCounselingFromSuccess) {
+        openCounselingFromSuccess.style.display = isOnline ? 'inline-flex' : 'none';
+        openCounselingFromSuccess.dataset.code = createdAppointment.code;
+      }
+
+      const lineMessage = encodeURIComponent(
+        `📞 แจ้งรหัสคิวขอโทรจอง - จุนใจ คลินิก\n` +
+        `📌 รหัสคิว: ${createdAppointment.code}\n` +
+        `🛎️ บริการ: ${svc.label}\n` +
+        `👤 ชื่อ: ${fullName} (โทร: ${phone})\n` +
+        `🗓️ วันที่ต้องการนัด: ${formatThaiFullDate(selDate)} เวลา ${timeStr} - ${endTime} น.\n` +
+        `📝 หมายเหตุ: ${notes}`
+      );
+      lineShareConfirmationBtn.href = `https://line.me/R/ti/p/~junejaiclinic?text=${lineMessage}`;
+
+      successModalOverlay.classList.add('active');
+      renderCalendar();
+      renderSelectedDateSlots();
+      if (isAdminLoggedIn()) renderAdminDashboard();
     });
   }
 
