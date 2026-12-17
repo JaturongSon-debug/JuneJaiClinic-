@@ -1414,7 +1414,108 @@ button {
   line-height: 1.5;
 }
 
-/* Phase 3: Admin AI Case Summary Box */
+/* Phase 3: Admin AI Case Summary Box & 3-Tier Online Pricing Cards */
+.online-pricing-tiers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.pricing-tier-card {
+  position: relative;
+  background: #FFF;
+  border: 1px solid var(--color-surface-border);
+  border-radius: var(--radius-md);
+  padding: 22px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.pricing-tier-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 22px rgba(27, 67, 50, 0.09);
+}
+
+.pricing-tier-card.featured {
+  border: 2px solid var(--color-peony);
+  background: linear-gradient(180deg, #FFF9FA 0%, #FFFFFF 100%);
+}
+
+.tier-ribbon {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--color-peony);
+  color: #FFF;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 12px;
+  border-radius: var(--radius-full);
+  white-space: nowrap;
+}
+
+.tier-icon {
+  font-size: 1.7rem;
+  margin-bottom: 6px;
+}
+
+.tier-name {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--color-pine);
+  margin-bottom: 6px;
+}
+
+.tier-price {
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  margin-bottom: 8px;
+}
+
+.tier-price span {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--color-pine);
+}
+
+.pricing-tier-card.featured .tier-price span {
+  color: var(--color-peony-dark);
+}
+
+.tier-desc {
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.btn-select-service-tier {
+  width: 100%;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  font-size: 0.86rem;
+  padding: 10px 12px;
+}
+
+.service-grid-4 {
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 860px) {
+  .online-pricing-tiers {
+    grid-template-columns: 1fr;
+  }
+}
+
 .admin-ai-summary-box {
   background: linear-gradient(135deg, #F3FAF5 0%, #FFFFFF 100%);
   border: 1.5px solid #86EFAC;

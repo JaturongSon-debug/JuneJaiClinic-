@@ -172,34 +172,51 @@
           </div>
         </div>
 
-        <!-- Phase 2: Online Counseling (350 THB / 1 Hour) + Web AI Assistant -->
+        <!-- Phase 2 & 3: Online Counseling Pricing Tiers (500 / 900 / 350 THB) + Web AI Assistant -->
         <div class="online-counseling-banner">
-          <div class="online-banner-badge">✨ บริการใหม่ • ปรึกษาออนไลน์ 350 บาท / 1 ชม.</div>
-          <div class="online-banner-grid">
-            <div class="online-banner-copy">
-              <h3>💬 ให้คำปรึกษาออนไลน์แบบตอบ-ถาม (LINE คลินิก & ห้องแชทหน้าเว็บ)</h3>
-              <p>
-                พื้นที่ปลอดภัยสำหรับ <strong>รับฟัง ระบายความรู้สึก หรือขอคำแนะนำเบื้องต้น</strong> แบบส่วนตัว
-                เลือกพูดคุยผ่านแชท LINE คลินิก (<strong>junejaiclinic</strong>) หรือห้องแชทปรึกษาออนไลน์บนหน้าเว็บไซต์ สะดวกสบาย ไม่ต้องเดินทาง
+          <div class="online-banner-badge">✨ ค่าใช้จ่ายรับคำปรึกษาออนไลน์ & พิมพ์แชททางไลน์</div>
+          <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-bottom: 18px;">
+            <div class="online-banner-copy" style="max-width: 680px;">
+              <h3>💬 บริการรับคำปรึกษาออนไลน์ & พิมพ์แชทพูดคุยทาง LINE</h3>
+              <p style="margin-bottom: 0;">
+                พื้นที่ปลอดภัยสำหรับ <strong>รับฟัง ระบายความรู้สึก และให้คำปรึกษา</strong> แบบเป็นส่วนตัว สะดวกสบายจากที่บ้าน เลือกรูปแบบและระยะเวลาที่เหมาะกับคุณได้ทันที
               </p>
-              <ul class="online-banner-points">
-                <li>⏱️ ระยะเวลาสนทนาเต็ม <strong>1 ชั่วโมง / ครั้ง (350 บาท)</strong></li>
-                <li>🤖 มีผู้ช่วย <strong>AI แชทจองคิวอัตโนมัติ</strong> บันทึกลงตารางเว็บไซต์แบบ Real-time</li>
-                <li>📲 ส่งสลิปยืนยันผ่าน LINE คลินิก <strong>junejaiclinic</strong> เพื่อเปิดสิทธิ์สนทนา 1 ชม. ได้ทันที</li>
-              </ul>
             </div>
-            <div class="online-banner-cta-box">
-              <div class="online-price-tag">
-                <span class="price-amount">350</span>
-                <span class="price-unit">บาท / ครั้ง (1 ชม.)</span>
-              </div>
-              <button id="bookOnlineCounselingBtn" type="button" class="btn-book-cta" style="width: 100%; justify-content: center; background: #06C755; border: none; cursor: pointer; margin-bottom: 10px;">
-                🗓️ เลือกวันจองออนไลน์ (350฿)
+            <button id="openAiChatBannerBtn" type="button" class="btn-admin-portal" style="border-color: var(--color-pine); color: var(--color-pine); background: #FFF; padding: 10px 18px; font-weight: 600; cursor: pointer;">
+              🤖 แชทกับ AI จองคิว / ห้องแชทปรึกษา
+            </button>
+          </div>
+
+          <div class="online-pricing-tiers">
+            <div class="pricing-tier-card">
+              <div class="tier-icon">💻</div>
+              <div class="tier-name">ปรึกษาออนไลน์ 30 นาที</div>
+              <div class="tier-price"><span>500</span> บาท</div>
+              <p class="tier-desc">พูดคุยรับคำปรึกษาออนไลน์แบบส่วนตัว ระยะเวลา 30 นาที</p>
+              <button type="button" id="bookOnlineCounselingBtn" class="btn-book-cta btn-select-service-tier" data-select-service="online_30">
+                🗓️ จองออนไลน์ 30 นาที (500฿)
               </button>
-              <button id="openAiChatBannerBtn" type="button" class="btn-admin-portal" style="width: 100%; justify-content: center; border-color: var(--color-pine); color: var(--color-pine); background: #F3FAF5; padding: 10px 14px; font-weight: 600; cursor: pointer;">
-                🤖 แชท AI จองคิว / ห้องปรึกษา 1 ชม.
+            </div>
+
+            <div class="pricing-tier-card featured">
+              <div class="tier-ribbon">แนะนำ • ครบถ้วน</div>
+              <div class="tier-icon">🌸</div>
+              <div class="tier-name">ปรึกษาออนไลน์ 60 นาที</div>
+              <div class="tier-price"><span>900</span> บาท</div>
+              <p class="tier-desc">พูดคุยรับคำปรึกษาและคลี่คลายประเด็นเชิงลึกเต็มเวลา 60 นาที</p>
+              <button type="button" class="btn-book-cta btn-select-service-tier" data-select-service="online_60">
+                🗓️ จองออนไลน์ 60 นาที (900฿)
               </button>
-              <span class="online-cta-note">ซิงค์ข้อมูลคิวกับฐานข้อมูลคลาวด์คลินิกอัตโนมัติ</span>
+            </div>
+
+            <div class="pricing-tier-card">
+              <div class="tier-icon">💬</div>
+              <div class="tier-name">พิมพ์แชท พูดคุยทางไลน์</div>
+              <div class="tier-price"><span>350</span> บาท</div>
+              <p class="tier-desc">พิมพ์แชทรับฟัง ระบาย หรือขอคำแนะนำผ่านทาง LINE / ห้องแชทคลินิก</p>
+              <button type="button" class="btn-book-cta btn-select-service-tier" data-select-service="online_chat" style="background: #06C755;">
+                💬 จองพิมพ์แชททางไลน์ (350฿)
+              </button>
             </div>
           </div>
         </div>
@@ -442,29 +459,45 @@
         </div>
 
         <form id="clientBookingForm">
-          <!-- Service Type Selection (Phase 2) -->
+          <!-- Service Type Selection (4 Packages) -->
           <div class="form-group">
             <label class="form-label">เลือกรูปแบบบริการ <span class="required">*</span></label>
-            <div class="client-type-selector">
+            <div class="client-type-selector service-grid-4">
               <label class="client-type-option">
                 <input type="radio" name="serviceType" value="in_clinic" checked>
                 <div class="client-type-card">
                   <span class="title">🏥 ปรึกษาที่คลินิก</span>
-                  <span class="subtitle">พบพูดคุยตัวต่อตัว (45 นาที)</span>
+                  <span class="subtitle">พบตัวต่อตัว (45 นาที)</span>
                 </div>
               </label>
 
               <label class="client-type-option">
-                <input type="radio" name="serviceType" value="online_line">
+                <input type="radio" name="serviceType" value="online_30">
                 <div class="client-type-card">
-                  <span class="title">💬 ออนไลน์ผ่าน LINE</span>
-                  <span class="subtitle">รับฟัง/ระบาย 1 ชม. • <strong>350 บาท</strong></span>
+                  <span class="title">💻 ออนไลน์ 30 นาที</span>
+                  <span class="subtitle">ราคา <strong>500 บาท</strong></span>
+                </div>
+              </label>
+
+              <label class="client-type-option">
+                <input type="radio" name="serviceType" value="online_60">
+                <div class="client-type-card">
+                  <span class="title">🌸 ออนไลน์ 60 นาที</span>
+                  <span class="subtitle">ราคา <strong>900 บาท</strong></span>
+                </div>
+              </label>
+
+              <label class="client-type-option">
+                <input type="radio" name="serviceType" value="online_chat">
+                <div class="client-type-card">
+                  <span class="title">💬 พิมพ์แชททางไลน์</span>
+                  <span class="subtitle">ราคา <strong>350 บาท</strong></span>
                 </div>
               </label>
             </div>
             <div id="onlinePaymentNotice" class="online-payment-notice" style="display: none;">
-              💳 <strong>บริการให้คำปรึกษาออนไลน์ (350 บาท / 1 ชม.):</strong>
-              หลังกดจองคิว สามารถโอนชำระ (พร้อมเพย์ 080-479-5449) และส่งสลิปเข้า LINE คลินิก (<strong>junejaiclinic</strong>) เพื่อพูดคุยทาง LINE หรือเปิดห้องแชทปรึกษา 1 ชม. บนหน้าเว็บได้ทันที
+              💳 <strong id="onlinePaymentNoticeTitle">บริการรับคำปรึกษาออนไลน์:</strong>
+              หลังกดจองคิว สามารถโอนชำระ (พร้อมเพย์ 080-479-5449) และส่งสลิปเข้า LINE คลินิก (<strong>junejaiclinic</strong>) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้ทันที
             </div>
           </div>
 
@@ -553,9 +586,9 @@
         </div>
 
         <div id="successPaymentNotice" style="display: none; background: #F0FAF3; border: 1px solid #86EFAC; border-radius: var(--radius-md); padding: 14px; margin-bottom: 14px; text-align: left; font-size: 0.88rem; line-height: 1.6; color: #14532D;">
-          <strong>💳 ชำระค่าบริการปรึกษาออนไลน์ 350 บาท (1 ชม.):</strong><br>
+          <strong id="successPaymentTitle">💳 ชำระค่าบริการรับคำปรึกษาออนไลน์:</strong><br>
           • ช่องทาง: <span id="successPromptPayText">พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)</span><br>
-          • โอนแล้วส่งภาพสลิปพร้อมรหัสคิวเข้าแชท LINE คลินิก เพื่อเปิดรอบสนทนา 1 ชม. ทันที
+          • โอนแล้วส่งภาพสลิปพร้อมรหัสคิวเข้าแชท LINE คลินิก (<strong>junejaiclinic</strong>) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัด
         </div>
 
         <div style="background: var(--color-surface-alt); border: 1px solid var(--color-surface-border); border-radius: var(--radius-md); padding: 14px; margin-bottom: 18px; text-align: left; font-size: 0.88rem; line-height: 1.6;">
@@ -630,7 +663,7 @@
           🤖 AI ช่วยจองคิวลงเว็บ
         </button>
         <button type="button" class="ai-chat-tab-btn" data-ai-tab="counseling">
-          💬 ห้องปรึกษา 1 ชม. (350฿)
+          💬 ห้องแชทปรึกษาออนไลน์
         </button>
       </div>
 
@@ -638,7 +671,9 @@
       <div id="aiTabBooking" class="ai-tab-pane">
         <div class="ai-quick-chips">
           <button type="button" class="ai-chip-btn" data-prompt="เช็กวันและรอบเวลาว่าง 7 วันข้างหน้าให้หน่อยครับ">🗓️ เช็ครอบว่าง 7 วัน</button>
-          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 350 บาท (1 ชม.) ครับ">💬 จองออนไลน์ 350฿</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 30 นาที (500 บาท) ครับ">💻 ออนไลน์ 30 น. (500฿)</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 60 นาที (900 บาท) ครับ">🌸 ออนไลน์ 60 น. (900฿)</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองพิมพ์แชทพูดคุยทางไลน์ (350 บาท) ครับ">💬 พิมพ์แชทไลน์ (350฿)</button>
           <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองคิวเข้าพบที่คลินิกครับ">🏥 จองเข้าคลินิก</button>
           <button type="button" class="ai-chip-btn" data-prompt="รีเซ็ต">🔄 เริ่มใหม่</button>
         </div>
@@ -648,7 +683,9 @@
             สวัสดีครับ ยินดีต้อนรับสู่ <strong>จุนใจ คลินิก</strong> 🌸<br>
             ผมเป็นผู้ช่วย AI สามารถตรวจสอบตารางว่างล่าสุดและลงคิวจองในระบบเว็บไซต์ให้คุณได้ทันทีครับ<br><br>
             • 🏥 ปรึกษาที่คลินิก (45 นาที)<br>
-            • 💬 ปรึกษาออนไลน์แบบตอบ-ถาม (1 ชม. • <strong>350 บาท/ครั้ง</strong>)<br><br>
+            • 💻 ปรึกษาออนไลน์ 30 นาที — <strong>500 บาท</strong><br>
+            • 🌸 ปรึกษาออนไลน์ 60 นาที — <strong>900 บาท</strong><br>
+            • 💬 พิมพ์แชทพูดคุยทางไลน์ — <strong>350 บาท</strong><br><br>
             สนใจจองรูปแบบไหน หรืออยากดูวันว่าง พิมพ์บอกได้เลยครับ
           </div>
         </div>
@@ -828,7 +865,7 @@
           <div id="tabRevenueSync" class="admin-tab-content" style="display: none;">
             <div class="admin-stats-row" style="margin-bottom: 18px;">
               <div class="stat-metric-card" style="border-color: #86EFAC; background: #F0FAF3;">
-                <div class="stat-label" style="color: #14532D;">รายได้รับชำระแล้ว (350฿)</div>
+                <div class="stat-label" style="color: #14532D;">รายได้รับชำระแล้ว</div>
                 <div id="revPaidTotal" class="stat-number" style="color: #15803D;">0 ฿</div>
               </div>
               <div class="stat-metric-card" style="border-color: #FDE68A; background: #FFFBEB;">
@@ -836,7 +873,7 @@
                 <div id="revPendingTotal" class="stat-number" style="color: #B45309;">0 ฿</div>
               </div>
               <div class="stat-metric-card">
-                <div class="stat-label">คิวออนไลน์ (1 ชม.)</div>
+                <div class="stat-label">คิวออนไลน์ / แชทไลน์</div>
                 <div id="revOnlineCount" class="stat-number">0</div>
               </div>
               <div class="stat-metric-card">
@@ -889,7 +926,7 @@
                       <th>เดือน</th>
                       <th>คิวทั้งหมด</th>
                       <th>ที่คลินิก</th>
-                      <th>ออนไลน์ (350฿)</th>
+                      <th>ออนไลน์ / แชท</th>
                       <th>รายได้ชำระแล้ว</th>
                       <th>รอตรวจสลิป</th>
                     </tr>

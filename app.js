@@ -125,7 +125,57 @@
   let lineEnabled = false;
   let preselectedServiceType = 'in_clinic';
   const ADMIN_PIN_SESSION_KEY = 'junejai_admin_pin_token';
-  const ONLINE_PRICE_THB = 350;
+
+  const CLIENT_SERVICE_CATALOG = {
+    in_clinic: {
+      code: 'in_clinic',
+      label: '🏥 ปรึกษาที่คลินิก (45 นาที)',
+      shortLabel: '🏥 คลินิก (45 น.)',
+      durationMinutes: 45,
+      priceThb: 0,
+      isPaidOnline: false
+    },
+    online_30: {
+      code: 'online_30',
+      label: '💻 ปรึกษาออนไลน์ 30 นาที (500 บาท)',
+      shortLabel: '💻 ออนไลน์ 30 น. (500฿)',
+      durationMinutes: 30,
+      priceThb: 500,
+      isPaidOnline: true
+    },
+    online_60: {
+      code: 'online_60',
+      label: '🌸 ปรึกษาออนไลน์ 60 นาที (900 บาท)',
+      shortLabel: '🌸 ออนไลน์ 60 น. (900฿)',
+      durationMinutes: 60,
+      priceThb: 900,
+      isPaidOnline: true
+    },
+    online_chat: {
+      code: 'online_chat',
+      label: '💬 พิมพ์แชทพูดคุยทางไลน์ (350 บาท)',
+      shortLabel: '💬 พิมพ์แชท LINE (350฿)',
+      durationMinutes: 60,
+      priceThb: 350,
+      isPaidOnline: true
+    },
+    online_line: {
+      code: 'online_line',
+      label: '💬 พิมพ์แชทพูดคุยทางไลน์ (350 บาท)',
+      shortLabel: '💬 พิมพ์แชท LINE (350฿)',
+      durationMinutes: 60,
+      priceThb: 350,
+      isPaidOnline: true
+    }
+  };
+
+  function getClientServiceInfo(serviceType) {
+    return CLIENT_SERVICE_CATALOG[serviceType] || CLIENT_SERVICE_CATALOG.in_clinic;
+  }
+
+  function isClientOnlinePaidService(serviceType) {
+    return Boolean(getClientServiceInfo(serviceType).isPaidOnline);
+  }
 
   function getSessionAdminPin() {
     return sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) || state.adminPin || '1234';
@@ -139,9 +189,10 @@
   }
 
   function resolveServiceEndTime(slot, serviceType) {
-    if (serviceType === 'online_line') {
+    const svc = getClientServiceInfo(serviceType);
+    if (svc.isPaidOnline) {
       const [hh, mm] = slot.time.split(':').map(Number);
-      const total = hh * 60 + mm + 60;
+      const total = hh * 60 + mm + svc.durationMinutes;
       const eh = String(Math.floor(total / 60) % 24).padStart(2, '0');
       const em = String(total % 60).padStart(2, '0');
       return `${eh}:${em}`;
@@ -620,21 +671,26 @@
   });
 
   // Handle Booking Modal Open & Service Type Preselection
-  const bookOnlineCounselingBtn = document.getElementById('bookOnlineCounselingBtn');
   const onlinePaymentNotice = document.getElementById('onlinePaymentNotice');
+  const onlinePaymentNoticeTitle = document.getElementById('onlinePaymentNoticeTitle');
   const confirmedServiceLabel = document.getElementById('confirmedServiceLabel');
   const successPaymentNotice = document.getElementById('successPaymentNotice');
+  const successPaymentTitle = document.getElementById('successPaymentTitle');
   const successPromptPayText = document.getElementById('successPromptPayText');
 
   function updateServiceTypeUI() {
     const selectedService = document.querySelector('input[name="serviceType"]:checked')?.value || 'in_clinic';
+    const svc = getClientServiceInfo(selectedService);
     if (onlinePaymentNotice) {
-      onlinePaymentNotice.style.display = selectedService === 'online_line' ? 'block' : 'none';
+      onlinePaymentNotice.style.display = svc.isPaidOnline ? 'block' : 'none';
+    }
+    if (onlinePaymentNoticeTitle && svc.isPaidOnline) {
+      onlinePaymentNoticeTitle.textContent = `บริการ ${svc.label}:`;
     }
     if (selectedSlot && selectedDateStr) {
       const selDate = parseDateKey(selectedDateStr);
       const endT = resolveServiceEndTime(selectedSlot, selectedService);
-      const suffix = selectedService === 'online_line' ? ' (ออนไลน์ LINE 1 ชม. • 350฿)' : ' (ที่คลินิก 45 นาที)';
+      const suffix = svc.isPaidOnline ? ` (${svc.shortLabel})` : ' (ที่คลินิก 45 นาที)';
       modalSelectedDateTime.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} - ${endT} น.${suffix}`;
     }
   }
@@ -643,17 +699,19 @@
     radio.addEventListener('change', updateServiceTypeUI);
   });
 
-  if (bookOnlineCounselingBtn) {
-    bookOnlineCounselingBtn.addEventListener('click', () => {
-      preselectedServiceType = 'online_line';
-      const radio = document.querySelector('input[name="serviceType"][value="online_line"]');
+  document.querySelectorAll('.btn-select-service-tier').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetService = btn.dataset.selectService || 'online_30';
+      preselectedServiceType = targetService;
+      const radio = document.querySelector(`input[name="serviceType"][value="${targetService}"]`);
       if (radio) radio.checked = true;
+      updateServiceTypeUI();
       const bookingSection = document.getElementById('booking');
       if (bookingSection) {
         bookingSection.scrollIntoView({ behavior: 'smooth' });
       }
     });
-  }
+  });
 
   closeBookingModalBtn.addEventListener('click', () => {
     bookingModalOverlay.classList.remove('active');
@@ -675,7 +733,8 @@
     }
 
     const serviceType = document.querySelector('input[name="serviceType"]:checked')?.value || 'in_clinic';
-    const isOnline = serviceType === 'online_line';
+    const svc = getClientServiceInfo(serviceType);
+    const isOnline = svc.isPaidOnline;
     const clientType = document.querySelector('input[name="clientType"]:checked').value;
     const fullName = document.getElementById('clientFullName').value.trim();
     const phone = document.getElementById('clientPhone').value.trim();
@@ -766,8 +825,8 @@
         time: selectedSlot.time,
         endTime: endTime,
         serviceType: serviceType,
-        durationMinutes: isOnline ? 60 : 45,
-        priceThb: isOnline ? ONLINE_PRICE_THB : 0,
+        durationMinutes: svc.durationMinutes,
+        priceThb: svc.priceThb,
         paymentStatus: isOnline ? 'unpaid' : 'not_required',
         clientType: clientType,
         name: fullName,
@@ -796,12 +855,13 @@
     const selDate = parseDateKey(selectedDateStr);
     confirmedDateTimeText.textContent = `${formatThaiFullDate(selDate)} เวลา ${selectedSlot.time} - ${endTime} น.`;
     if (confirmedServiceLabel) {
-      confirmedServiceLabel.textContent = isOnline
-        ? `💬 ปรึกษาออนไลน์ผ่านแชท LINE (1 ชม. • ${ONLINE_PRICE_THB} บาท)`
-        : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+      confirmedServiceLabel.textContent = svc.label;
     }
     if (successPaymentNotice) {
       successPaymentNotice.style.display = isOnline ? 'block' : 'none';
+      if (successPaymentTitle && isOnline) {
+        successPaymentTitle.textContent = `💳 ชำระค่าบริการ ${svc.priceThb} บาท (${svc.shortLabel}):`;
+      }
       if (successPromptPayText) successPromptPayText.textContent = promptpayInfo;
     }
     const openCounselingFromSuccess = document.getElementById('openCounselingRoomFromSuccessBtn');
@@ -812,9 +872,7 @@
 
     // Setup LINE notify URL with complete appointment payload
     const clientTypeLabel = clientType === 'new' ? '🌱 ผู้รับบริการรายใหม่' : '🌿 ผู้รับบริการรายเก่า';
-    const serviceLabelText = isOnline
-      ? `💬 ปรึกษาออนไลน์ผ่านแชท LINE (1 ชม. • ${ONLINE_PRICE_THB} บาท)`
-      : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+    const serviceLabelText = svc.label;
     const lineMessage = encodeURIComponent(
       `🌸 นัดหมายคิวใหม่ - จุนใจ คลินิก (JuneJai Clinic)\n` +
       `━━━━━━━━━━━━━━━━━━\n` +
@@ -827,7 +885,7 @@
       `🗓️ วันที่นัดหมาย: ${formatThaiFullDate(selDate)}\n` +
       `⏱️ รอบเวลา: ${selectedSlot.time} - ${endTime} น.\n` +
       `📝 ประเด็นที่ปรึกษา: ${notes}\n` +
-      (isOnline ? `💳 ค่าบริการปรึกษาออนไลน์: ${ONLINE_PRICE_THB} บาท / 1 ชม.\n` : '') +
+      (isOnline ? `💳 ค่าบริการรับคำปรึกษา: ${svc.priceThb} บาท (${svc.durationMinutes} นาที)\n` : '') +
       `━━━━━━━━━━━━━━━━━━\n` +
       `📍 ที่อยู่: 141/1 ม.1 ซอย ประภัสสร ถ.บรมอาสน์ ต.ท่าเสา อ.เมือง จ.อุตรดิตถ์ 53000\n` +
       `*(ส่งข้อมูลอัตโนมัติจากระบบจองคิวออนไลน์)*`
@@ -1038,21 +1096,31 @@
     const msg = text.trim();
     if (msg === 'รีเซ็ต' || msg === 'เริ่มใหม่') {
       localAiDraft = {};
-      return { replyText: 'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 สนใจจอง "เข้าคลินิก" หรือ "ออนไลน์ 350" พิมพ์บอกได้เลยครับ' };
+      return {
+        replyText:
+          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 เลือกรูปแบบบริการที่ต้องการจองได้เลยครับ:\n' +
+          '• ปรึกษาออนไลน์ 30 นาที (500 บาท)\n' +
+          '• ปรึกษาออนไลน์ 60 นาที (900 บาท)\n' +
+          '• พิมพ์แชทพูดคุยทางไลน์ (350 บาท)\n' +
+          '• เข้าพบที่คลินิก (45 นาที)'
+      };
     }
     const openDays = getLocalOpenDays(10);
     const availStr = openDays.slice(0, 4).map(d => `• ${d.thaiDate} (${d.date}): ว่าง ${d.availableTimes.join(', ')} น.`).join('\n');
 
     if (/เช็ก.*ว่าง|วัน.*ว่าง|รอบ.*ว่าง/.test(msg) && !/จอง/.test(msg) && !localAiDraft.expected) {
       return {
-        replyText: `🗓️ ตารางวันเวลาว่างล่าสุดของ จุนใจ คลินิก:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}\n\nสนใจจอง "เข้าคลินิก" (45 นาที) หรือ "ออนไลน์ 350" (1 ชม.) พิมพ์บอกได้เลยครับ`
+        replyText:
+          `🗓️ ตารางวันเวลาว่างล่าสุดของ จุนใจ คลินิก:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}\n\n` +
+          `💰 ค่าใช้จ่ายรับคำปรึกษาออนไลน์:\n• ออนไลน์ 30 นาที = 500 บาท\n• ออนไลน์ 60 นาที = 900 บาท\n• พิมพ์แชททางไลน์ = 350 บาท\n• เข้าพบที่คลินิก = 45 นาที`
       };
     }
 
     if (localAiDraft.awaitingConfirm && /^(ยืนยัน|ตกลง|ใช่|ครับ|ค่ะ|ok)/i.test(msg)) {
-      const isOnline = localAiDraft.serviceType === 'online_line';
-      const [hh] = localAiDraft.time.split(':').map(Number);
-      const endTime = isOnline ? `${String(hh + 1).padStart(2, '0')}:00` : `${String(hh).padStart(2, '0')}:45`;
+      const svc = getClientServiceInfo(localAiDraft.serviceType);
+      const [hh, mm] = localAiDraft.time.split(':').map(Number);
+      const totalM = hh * 60 + mm + svc.durationMinutes;
+      const endTime = `${String(Math.floor(totalM / 60) % 24).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
       const code = `JJ-${localAiDraft.date.replace(/-/g, '')}-${Math.floor(10 + Math.random() * 89)}`;
       const created = {
         id: 'JJ-AI-' + Date.now(),
@@ -1060,10 +1128,10 @@
         date: localAiDraft.date,
         time: localAiDraft.time,
         endTime,
-        serviceType: localAiDraft.serviceType,
-        durationMinutes: isOnline ? 60 : 45,
-        priceThb: isOnline ? 350 : 0,
-        paymentStatus: isOnline ? 'unpaid' : 'not_required',
+        serviceType: svc.code,
+        durationMinutes: svc.durationMinutes,
+        priceThb: svc.priceThb,
+        paymentStatus: svc.isPaidOnline ? 'unpaid' : 'not_required',
         clientType: 'new',
         name: localAiDraft.name,
         phone: localAiDraft.phone,
@@ -1082,12 +1150,14 @@
       if (isAdminLoggedIn()) renderAdminDashboard();
       return {
         bookingCreated: created,
-        lineShareUrl: `https://line.me/R/ti/p/~junejaiclinic?text=${encodeURIComponent(`แจ้งรหัสคิว ${created.code} (${created.name}) รอเจ้าหน้าที่ยืนยันครับ`)}`,
-        replyText: `✅ AI บันทึกคำขอจองคิวลงตารางเว็บไซต์เรียบร้อยแล้วครับ!\n📌 รหัสคิว: ${created.code}\n⏳ สถานะ: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด\n🗓️ วันที่ ${created.date} เวลา ${created.time}-${created.endTime} น.`
+        lineShareUrl: `https://line.me/R/ti/p/~junejaiclinic?text=${encodeURIComponent(`แจ้งรหัสคิว ${created.code} (${created.name} • ${svc.shortLabel}) รอเจ้าหน้าที่ยืนยันครับ`)}`,
+        replyText: `✅ AI บันทึกคำขอจองคิวลงตารางเว็บไซต์เรียบร้อยแล้วครับ!\n📌 รหัสคิว: ${created.code}\n🛎️ บริการ: ${svc.label}\n⏳ สถานะ: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด\n🗓️ วันที่ ${created.date} เวลา ${created.time}-${created.endTime} น.`
       };
     }
 
-    if (/ออนไลน์|350|แชท/.test(msg)) localAiDraft.serviceType = 'online_line';
+    if (/ออนไลน์\s*30|30\s*นาที|500/.test(msg)) localAiDraft.serviceType = 'online_30';
+    else if (/ออนไลน์\s*60|60\s*นาที|900/.test(msg)) localAiDraft.serviceType = 'online_60';
+    else if (/พิม.*แชท|แชท.*ไลน์|พูดคุยทางไลน์|350|แชท/.test(msg)) localAiDraft.serviceType = 'online_chat';
     else if (/คลินิก|เข้าพบ/.test(msg)) localAiDraft.serviceType = 'in_clinic';
 
     const iso = msg.match(/\b(202\d-\d{2}-\d{2})\b/);
@@ -1111,11 +1181,18 @@
 
     if (!localAiDraft.serviceType) {
       localAiDraft.expected = 'serviceType';
-      return { replyText: 'ต้องการจองแบบไหนครับ?\n1️⃣ พิมพ์ "เข้าคลินิก" (45 นาที)\n2️⃣ พิมพ์ "ออนไลน์ 350" (1 ชม. • 350 บาท)' };
+      return {
+        replyText:
+          'ต้องการจองรับคำปรึกษารูปแบบไหนครับ?\n' +
+          '1️⃣ พิมพ์ "ออนไลน์ 30 นาที" (ราคา 500 บาท)\n' +
+          '2️⃣ พิมพ์ "ออนไลน์ 60 นาที" (ราคา 900 บาท)\n' +
+          '3️⃣ พิมพ์ "พิมพ์แชทไลน์" (ราคา 350 บาท)\n' +
+          '4️⃣ พิมพ์ "เข้าคลินิก" (45 นาที ชำระที่คลินิก)'
+      };
     }
     if (!localAiDraft.date) {
       localAiDraft.expected = 'date';
-      return { replyText: `กรุณาเลือกวันที่สะดวกจากตารางว่างครับ:\n${availStr}\n(พิมพ์วันที่ เช่น "${openDays[0]?.date || '2026-12-17'} 18:00")` };
+      return { replyText: `กรุณาเลือกวันที่สะดวกจากตารางว่างครับ:\n${availStr}\n(พิมพ์วันที่ เช่น "${openDays[0]?.date || '2026-12-18'} 18:00")` };
     }
     if (!localAiDraft.time) {
       localAiDraft.expected = 'time';
@@ -1141,8 +1218,9 @@
 
     localAiDraft.expected = null;
     localAiDraft.awaitingConfirm = true;
+    const draftSvc = getClientServiceInfo(localAiDraft.serviceType);
     return {
-      replyText: `📋 ตรวจสอบข้อมูลก่อนส่งคำขอจองครับ:\n• บริการ: ${localAiDraft.serviceType === 'online_line' ? 'ออนไลน์ 1 ชม. (350฿)' : 'ที่คลินิก (45 นาที)'}\n• วัน-เวลา: ${localAiDraft.date} เวลา ${localAiDraft.time} น.\n• ชื่อ: ${localAiDraft.name} (${localAiDraft.phone})\n• ประเด็น: ${localAiDraft.notes}\n\n👉 พิมพ์ "ยืนยัน" เพื่อให้ AI ลงคิวเข้าระบบ (รอเจ้าหน้าที่กดยืนยันนัดหมาย) ครับ`
+      replyText: `📋 ตรวจสอบข้อมูลก่อนส่งคำขอจองครับ:\n• บริการ: ${draftSvc.label}\n• วัน-เวลา: ${localAiDraft.date} เวลา ${localAiDraft.time} น.\n• ชื่อ: ${localAiDraft.name} (${localAiDraft.phone})\n• ประเด็น: ${localAiDraft.notes}\n\n👉 พิมพ์ "ยืนยัน" เพื่อให้ AI ลงคิวเข้าระบบ (รอเจ้าหน้าที่กดยืนยันนัดหมาย) ครับ`
     };
   }
 
@@ -1187,7 +1265,7 @@
           if (data.lineShareUrl) aiCreatedLineBtn.href = data.lineShareUrl;
           aiBookingCreatedCard.style.display = 'flex';
         }
-        if (data.bookingCreated.serviceType === 'online_line' && counselingCodeInput) {
+        if (isClientOnlinePaidService(data.bookingCreated.serviceType) && counselingCodeInput) {
           counselingCodeInput.value = data.bookingCreated.code;
         }
       }
@@ -1240,11 +1318,11 @@
         stopCounselingTimer();
         if (aiCounselingInput) {
           aiCounselingInput.disabled = true;
-          aiCounselingInput.placeholder = 'ครบรอบเวลาปรึกษา 1 ชั่วโมงแล้ว';
+          aiCounselingInput.placeholder = 'ครบรอบเวลาให้คำปรึกษาออนไลน์แล้ว';
         }
         if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
         if (counselingStatusText) {
-          counselingStatusText.innerHTML = '🌸 <strong>ครบรอบเวลาให้คำปรึกษาออนไลน์ 1 ชั่วโมงแล้ว</strong> ขอบคุณที่ไว้วางใจ จุนใจ คลินิก ครับ';
+          counselingStatusText.innerHTML = '🌸 <strong>ครบรอบเวลาให้คำปรึกษาออนไลน์แล้ว</strong> ขอบคุณที่ไว้วางใจ จุนใจ คลินิก ครับ';
         }
       }
     };
@@ -1282,7 +1360,10 @@
         counselingSendSlipLineBtn.href = data.lineShareUrl;
       }
 
-      if (data.appointment.serviceType !== 'online_line') {
+      const svc = getClientServiceInfo(data.appointment.serviceType);
+      const reqPrice = data.appointment.priceThb || svc.priceThb;
+
+      if (!svc.isPaidOnline) {
         stopCounselingTimer();
         counselingStatusBox?.classList.remove('active');
         if (counselingTimerBadge) counselingTimerBadge.style.display = 'none';
@@ -1300,7 +1381,7 @@
       if (data.sessionStatus === 'active' && data.expiresAt && data.remainingSeconds > 0) {
         counselingStatusBox?.classList.add('active');
         if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
-        counselingStatusText.innerHTML = `🟢 <strong>เปิดรอบให้คำปรึกษาออนไลน์แล้ว</strong> (${data.appointment.name} • รหัส ${data.appointment.code})`;
+        counselingStatusText.innerHTML = `🟢 <strong>เปิดรอบให้คำปรึกษาออนไลน์แล้ว</strong> (${data.appointment.name} • ${svc.shortLabel} • รหัส ${data.appointment.code})`;
         if (aiCounselingInput) {
           aiCounselingInput.disabled = false;
           aiCounselingInput.placeholder = 'พิมพ์เล่าเรื่องที่ต้องการระบายหรือขอคำแนะนำได้เลยครับ...';
@@ -1315,7 +1396,7 @@
         if (counselingPaymentActions) counselingPaymentActions.style.display = 'none';
         if (aiCounselingInput) aiCounselingInput.disabled = true;
         if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
-        counselingStatusText.innerHTML = `🌸 รหัส <strong>${data.appointment.code}</strong> ครบรอบเวลาให้คำปรึกษา 1 ชั่วโมงแล้วครับ`;
+        counselingStatusText.innerHTML = `🌸 รหัส <strong>${data.appointment.code}</strong> ครบรอบเวลาให้คำปรึกษา (${svc.durationMinutes} นาที) แล้วครับ`;
       } else {
         stopCounselingTimer();
         counselingStatusBox?.classList.remove('active');
@@ -1323,10 +1404,10 @@
         if (counselingPaymentActions) counselingPaymentActions.style.display = 'block';
         if (aiCounselingInput) {
           aiCounselingInput.disabled = true;
-          aiCounselingInput.placeholder = 'รอเจ้าหน้าที่กดยืนยันชำระ 350 บาท เพื่อเปิดห้องสนทนา 1 ชม.';
+          aiCounselingInput.placeholder = `รอเจ้าหน้าที่กดยืนยันชำระ ${reqPrice} บาท เพื่อเปิดห้องสนทนา (${svc.durationMinutes} นาที)`;
         }
         if (aiCounselingSendBtn) aiCounselingSendBtn.disabled = true;
-        counselingStatusText.innerHTML = `⏳ รหัส <strong>${data.appointment.code}</strong> รอยืนยันการชำระค่าบริการ <strong>350 บาท</strong>`;
+        counselingStatusText.innerHTML = `⏳ รหัส <strong>${data.appointment.code}</strong> (${svc.shortLabel}) รอยืนยันการชำระค่าบริการ <strong>${reqPrice} บาท</strong>`;
       }
     } catch (err) {
       if (counselingStatusText) {
@@ -1527,8 +1608,10 @@
         ? '<span style="color: var(--color-pine); font-weight: 600;">🌱 รายใหม่</span>'
         : '<span style="color: var(--color-peony-dark); font-weight: 600;">🌿 รายเก่า</span>';
 
-      const serviceBadge = item.serviceType === 'online_line'
-        ? `<br><span style="font-size: 0.75rem; color: #05963f; font-weight: 600;">💬 ออนไลน์ 1 ชม. (${item.priceThb || 350}฿)</span>`
+      const svc = getClientServiceInfo(item.serviceType);
+      const itemPrice = Number(item.priceThb) || svc.priceThb;
+      const serviceBadge = svc.isPaidOnline
+        ? `<br><span style="font-size: 0.75rem; color: #05963f; font-weight: 600;">${svc.shortLabel}</span>`
         : '<br><span style="font-size: 0.75rem; color: var(--color-text-muted);">🏥 คลินิก (45 น.)</span>';
 
       const sourceTag = item.source === 'web_ai'
@@ -1543,7 +1626,7 @@
         ? `<br><small style="color: #B45309; font-weight: 600;">🔄 ขอเลื่อนจาก ${item.rescheduledFrom}</small>`
         : '';
 
-      const isOnlineUnpaid = item.serviceType === 'online_line' && item.paymentStatus !== 'paid' && item.status !== 'cancelled';
+      const isOnlineUnpaid = svc.isPaidOnline && item.paymentStatus !== 'paid' && item.status !== 'cancelled';
 
       tr.innerHTML = `
         <td><strong>${item.code}</strong>${sourceTag}</td>
@@ -1551,15 +1634,15 @@
         <td>${typeBadge}${serviceBadge}</td>
         <td>${item.name}</td>
         <td><a href="tel:${item.phone}" style="color: var(--color-lake); font-weight: 600;">${item.phone}</a></td>
-        <td>${statusBadge}${item.serviceType === 'online_line' ? `<br><small style="color:${item.paymentStatus === 'paid' ? '#15803D' : '#B45309'};">${item.paymentStatus === 'paid' ? '💳 ชำระ 350฿ แล้ว' : '⏳ รอชำระ 350฿'}</small>` : ''}</td>
+        <td>${statusBadge}${svc.isPaidOnline ? `<br><small style="color:${item.paymentStatus === 'paid' ? '#15803D' : '#B45309'};">${item.paymentStatus === 'paid' ? `💳 ชำระ ${itemPrice}฿ แล้ว` : `⏳ รอชำระ ${itemPrice}฿`}</small>` : ''}</td>
         <td>
           <div class="admin-action-btn-group">
             <button class="btn-table-action" style="background: #E8F3EC; color: var(--color-pine);" data-action="view_summary" data-id="${item.id}" title="ดูบทสรุปประเด็นเคสโดย AI">
               📝 สรุป AI
             </button>
             ${isOnlineUnpaid ? `
-              <button class="btn-table-action" style="background: #06C755; color: #FFF;" data-action="activate_online" data-id="${item.id}" title="ยืนยันชำระ 350 บาท และเปิดสิทธิ์สนทนา 1 ชม.">
-                เปิด 1 ชม.
+              <button class="btn-table-action" style="background: #06C755; color: #FFF;" data-action="activate_online" data-id="${item.id}" title="ยืนยันชำระ ${itemPrice} บาท และเปิดสิทธิ์ปรึกษา ${svc.durationMinutes} นาที">
+                เปิด ${svc.durationMinutes} น.
               </button>
             ` : ''}
             ${item.status === 'pending' && !isOnlineUnpaid ? `
@@ -1651,7 +1734,11 @@
     }
 
     if (action === 'activate_online') {
-      if (!confirm('ยืนยันว่าได้รับชำระเงิน 350 บาทแล้ว และเปิดสิทธิ์ให้คำปรึกษาออนไลน์ 1 ชั่วโมง?')) return;
+      const target = state.appointments.find(a => a.id === id);
+      const svc = getClientServiceInfo(target?.serviceType);
+      const reqPrice = Number(target?.priceThb) || svc.priceThb || 350;
+      const durMins = Number(target?.durationMinutes) || svc.durationMinutes || 60;
+      if (!confirm(`ยืนยันว่าได้รับชำระเงิน ${reqPrice} บาทแล้ว และเปิดสิทธิ์ให้คำปรึกษาออนไลน์ (${durMins} นาที)?`)) return;
       if (cloudEnabled) {
         const res = await fetch('/api/appointments', {
           method: 'PATCH',
@@ -1663,10 +1750,9 @@
           return;
         }
         await syncFromCloud();
-        alert('ยืนยันชำระ 350 บาท และเปิดรอบปรึกษาออนไลน์ 1 ชม. เรียบร้อยแล้ว');
+        alert(`ยืนยันชำระ ${reqPrice} บาท และเปิดรอบปรึกษาออนไลน์ (${durMins} นาที) เรียบร้อยแล้ว`);
         return;
       }
-      const target = state.appointments.find(a => a.id === id);
       if (target) {
         target.status = 'confirmed';
         target.paymentStatus = 'paid';
@@ -2043,14 +2129,14 @@
 
   function computeClientRevenueSummary(appointments = []) {
     const active = appointments.filter(a => a.status !== 'cancelled');
-    const onlineList = active.filter(a => a.serviceType === 'online_line');
-    const clinicList = active.filter(a => a.serviceType !== 'online_line');
+    const onlineList = active.filter(a => isClientOnlinePaidService(a.serviceType));
+    const clinicList = active.filter(a => !isClientOnlinePaidService(a.serviceType));
     const paidThb = active
       .filter(a => a.paymentStatus === 'paid')
-      .reduce((s, a) => s + (Number(a.priceThb) || 0), 0);
+      .reduce((s, a) => s + (Number(a.priceThb) || getClientServiceInfo(a.serviceType).priceThb || 0), 0);
     const pendingThb = onlineList
       .filter(a => a.paymentStatus !== 'paid')
-      .reduce((s, a) => s + (Number(a.priceThb) || 350), 0);
+      .reduce((s, a) => s + (Number(a.priceThb) || getClientServiceInfo(a.serviceType).priceThb || 0), 0);
 
     const monthMap = {};
     appointments.forEach(a => {
@@ -2060,10 +2146,12 @@
       }
       monthMap[mk].total += 1;
       if (a.status === 'cancelled') return;
-      if (a.serviceType === 'online_line') {
+      const svc = getClientServiceInfo(a.serviceType);
+      const itemPrice = Number(a.priceThb) || svc.priceThb || 0;
+      if (svc.isPaidOnline) {
         monthMap[mk].online += 1;
-        if (a.paymentStatus === 'paid') monthMap[mk].paidThb += Number(a.priceThb) || 350;
-        else monthMap[mk].pendingThb += Number(a.priceThb) || 350;
+        if (a.paymentStatus === 'paid') monthMap[mk].paidThb += itemPrice;
+        else monthMap[mk].pendingThb += itemPrice;
       } else {
         monthMap[mk].clinic += 1;
       }
@@ -2175,13 +2263,14 @@
       let csv = 'data:text/csv;charset=utf-8,\uFEFF';
       csv += 'BookingCode,Date,Time,ServiceType,Status,PriceTHB,PaymentStatus,Name,Phone,LineID,RescheduledFrom,Notes\n';
       state.appointments.forEach(a => {
+        const svc = getClientServiceInfo(a.serviceType);
         csv += [
           `"${a.code}"`,
           `"${a.date}"`,
           `"${a.time}-${a.endTime}"`,
-          `"${a.serviceType === 'online_line' ? 'Online 1Hr (350B)' : 'In-Clinic (45m)'}"`,
+          `"${svc.label}"`,
           `"${a.status}"`,
-          `"${a.priceThb || 0}"`,
+          `"${Number(a.priceThb) || svc.priceThb || 0}"`,
           `"${a.paymentStatus || '-'}"`,
           `"${a.name}"`,
           `"${a.phone}"`,
@@ -2278,9 +2367,8 @@
 
     lookupResCode.textContent = apt.code;
     lookupResName.textContent = apt.name;
-    lookupResService.textContent = apt.serviceType === 'online_line'
-      ? `💬 ปรึกษาออนไลน์ 1 ชม. (${apt.priceThb || 350} บาท)`
-      : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+    const lookupSvc = getClientServiceInfo(apt.serviceType);
+    lookupResService.textContent = lookupSvc.label;
     const dtText = apt.thaiDate || formatThaiFullDate(parseDateKey(apt.date));
     lookupResDateTime.textContent = `${dtText} เวลา ${apt.time} - ${apt.endTime} น.`;
 
@@ -2387,7 +2475,7 @@
         const [hh] = newTime.split(':').map(Number);
         target.date = newDate;
         target.time = newTime;
-        target.endTime = target.serviceType === 'online_line' ? `${String(hh + 1).padStart(2, '0')}:00` : `${String(hh).padStart(2, '0')}:45`;
+        target.endTime = resolveServiceEndTime({ time: newTime, endTime: `${String(hh).padStart(2, '0')}:45` }, target.serviceType);
         target.rescheduledFrom = prevStr;
         target.rescheduleCount = (target.rescheduleCount || 0) + 1;
         target.status = 'pending'; // STRICT RULE: Reset to pending for staff confirmation!

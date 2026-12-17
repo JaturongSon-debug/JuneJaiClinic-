@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS public.appointments (
   time TEXT NOT NULL,                      -- Format: HH:MM
   end_time TEXT NOT NULL,                  -- Format: HH:MM
   service_type TEXT NOT NULL DEFAULT 'in_clinic'
-    CHECK (service_type IN ('in_clinic', 'online_line')),
+    CHECK (service_type IN ('in_clinic', 'online_30', 'online_60', 'online_chat', 'online_line')),
   duration_minutes INTEGER NOT NULL DEFAULT 45,
   price_thb INTEGER NOT NULL DEFAULT 0,    -- 0 (ตามตกลงที่คลินิก) หรือ 350 (ออนไลน์ LINE 1 ชม.)
   payment_status TEXT NOT NULL DEFAULT 'not_required'
@@ -93,3 +93,10 @@ ALTER TABLE public.blocked_slots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.custom_holidays ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.clinic_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.line_sessions ENABLE ROW LEVEL SECURITY;
+
+-- มอบสิทธิ์ให้ service_role (สำหรับเข้าถึงผ่าน Supabase Data API จาก Vercel Serverless Functions)
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL PRIVILEGES ON SEQUENCES TO service_role;

@@ -17,9 +17,7 @@ import {
   activateOnlineCounselingSession
 } from '../lib/supabase.js';
 import {
-  ONLINE_COUNSELING_PRICE_THB,
-  ONLINE_COUNSELING_DURATION_MIN,
-  IN_CLINIC_DURATION_MIN,
+  getServiceInfo,
   getOperatingRules,
   resolveEndTime,
   generateBookingCode,
@@ -101,8 +99,9 @@ export async function POST(request) {
       );
     }
 
-    const normalizedService = serviceType === 'online_line' ? 'online_line' : 'in_clinic';
-    const isOnline = normalizedService === 'online_line';
+    const svcInfo = getServiceInfo(serviceType);
+    const normalizedService = svcInfo.key;
+    const isOnline = svcInfo.isPaidOnline;
     const endTime = resolveEndTime(time, normalizedService);
     const code = generateBookingCode(date, state.appointments);
     const cleanNotes = String(notes).trim();
@@ -122,8 +121,8 @@ export async function POST(request) {
       time,
       endTime,
       serviceType: normalizedService,
-      durationMinutes: isOnline ? ONLINE_COUNSELING_DURATION_MIN : IN_CLINIC_DURATION_MIN,
-      priceThb: isOnline ? ONLINE_COUNSELING_PRICE_THB : 0,
+      durationMinutes: svcInfo.durationMinutes,
+      priceThb: svcInfo.priceThb,
       paymentStatus: isOnline ? 'unpaid' : 'not_required',
       clientType: clientType === 'returning' ? 'returning' : 'new',
       name: String(name).trim(),
@@ -222,16 +221,18 @@ export async function PATCH(request) {
 
     let sessionActivated = false;
     if (activateOnlineSession) {
-      await activateOnlineCounselingSession(`web:${updated.code}`, updated.id, updated.name);
+      const svc = getServiceInfo(updated.serviceType);
+      const durMin = updated.durationMinutes || svc.durationMinutes || 60;
+      await activateOnlineCounselingSession(`web:${updated.code}`, updated.id, updated.name, durMin);
       sessionActivated = true;
 
       if (updated.lineUserId) {
-        await activateOnlineCounselingSession(updated.lineUserId, updated.id, updated.name);
+        await activateOnlineCounselingSession(updated.lineUserId, updated.id, updated.name, durMin);
         await pushLineText(
           updated.lineUserId,
-          `✅ ยืนยันการชำระค่าบริการ 350 บาทเรียบร้อยแล้วครับ!\n` +
+          `✅ ยืนยันการชำระค่าบริการ ${updated.priceThb || svc.priceThb} บาทเรียบร้อยแล้วครับ!\n` +
             `รหัสคิว: ${updated.code}\n` +
-            `🌸 รอบให้คำปรึกษาออนไลน์ (1 ชั่วโมงเต็ม) เริ่มต้นแล้วครับ`
+            `🌸 ${svc.label} เริ่มต้นแล้วครับ`
         );
       }
     } else if (status === 'confirmed' && updated.lineUserId && !activateOnlineSession) {

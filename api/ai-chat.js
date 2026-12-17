@@ -18,9 +18,7 @@ import {
   upsertLineSession
 } from '../lib/supabase.js';
 import {
-  ONLINE_COUNSELING_PRICE_THB,
-  ONLINE_COUNSELING_DURATION_MIN,
-  IN_CLINIC_DURATION_MIN,
+  getServiceInfo,
   getOperatingRules,
   resolveEndTime,
   generateBookingCode,
@@ -36,24 +34,22 @@ import { notifyStaffNewBooking } from '../lib/line.js';
 import { syncBookingsAndRevenueToSheets } from '../lib/sheets.js';
 
 function buildPersonalLineUrl(appointment) {
-  const isOnline = appointment.serviceType === 'online_line';
-  const serviceLabel = isOnline
-    ? `💬 ปรึกษาออนไลน์ 1 ชม. (${appointment.priceThb || ONLINE_COUNSELING_PRICE_THB} บาท)`
-    : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+  const svc = getServiceInfo(appointment.serviceType);
+  const price = appointment.priceThb || svc.priceThb;
 
   const msg = encodeURIComponent(
     `🌸 แจ้งคำขอจองคิวใหม่ (รอเจ้าหน้าที่ยืนยัน) - จุนใจ คลินิก\n` +
       `━━━━━━━━━━━━━━━━━━\n` +
       `📌 รหัสคิว: ${appointment.code}\n` +
-      `🛎️ บริการ: ${serviceLabel}\n` +
+      `🛎️ บริการ: ${svc.label}\n` +
       `🗓️ วันที่: ${formatThaiDate(appointment.date)}\n` +
       `⏱️ เวลา: ${appointment.time} - ${appointment.endTime} น.\n` +
       `👤 ชื่อ: ${appointment.name}\n` +
       `📞 โทร: ${appointment.phone}\n` +
       `💬 LINE ID: ${appointment.lineId}\n` +
       `📝 ประเด็น: ${appointment.notes || '-'}\n` +
-      (isOnline
-        ? `💳 ขอส่งสลิปโอนค่าบริการ ${ONLINE_COUNSELING_PRICE_THB} บาท เพื่อรอเจ้าหน้าที่ยืนยันและเปิดรอบปรึกษาออนไลน์ 1 ชม. ครับ/ค่ะ`
+      (svc.isPaidOnline
+        ? `💳 ขอส่งสลิปโอนค่าบริการ ${price} บาท เพื่อรอเจ้าหน้าที่ยืนยันคิวนัดหมายครับ/ค่ะ`
         : `*(จองผ่านผู้ช่วย AI หน้าเว็บไซต์ — รอเจ้าหน้าที่คอนเฟิร์มนัดหมาย)*`)
   );
   return `https://line.me/R/ti/p/~junejaiclinic?text=${msg}`;
@@ -185,9 +181,10 @@ export async function POST(request) {
         return Response.json({ error: 'ไม่พบรหัสคิวนี้ในระบบ' }, { status: 404 });
       }
 
-      if (appointment.serviceType !== 'online_line') {
+      const svc = getServiceInfo(appointment.serviceType);
+      if (!svc.isPaidOnline) {
         return Response.json(
-          { error: 'รหัสคิวนี้เป็นการนัดหมายเข้าพบที่คลินิก ไม่ใช่รอบปรึกษาออนไลน์ 350 บาท' },
+          { error: 'รหัสคิวนี้เป็นการนัดหมายเข้าพบที่คลินิก ไม่ใช่บริการปรึกษาออนไลน์/แชท' },
           { status: 400 }
         );
       }
@@ -198,7 +195,7 @@ export async function POST(request) {
       if (appointment.paymentStatus !== 'paid' || session?.session_status !== 'active') {
         return Response.json(
           {
-            error: 'รหัสคิวนี้ยังรอเจ้าหน้าที่คลินิกยืนยันการชำระเงิน 350 บาท กรุณาส่งสลิปทาง LINE: junejaiclinic เพื่อให้เจ้าหน้าที่กดเปิดสิทธิ์ 1 ชม.',
+            error: `รหัสคิวนี้ยังรอเจ้าหน้าที่คลินิกยืนยันการชำระเงิน ${appointment.priceThb || svc.priceThb} บาท กรุณาส่งสลิปทาง LINE: junejaiclinic เพื่อให้เจ้าหน้าที่กดยืนยันเปิดสิทธิ์`,
             sessionStatus: session?.session_status || 'awaiting_payment'
           },
           { status: 403 }
@@ -331,8 +328,9 @@ export async function POST(request) {
           `ขออภัยครับ รอบวันที่ ${formatThaiDate(b.date)} เวลา ${b.time} น. ไม่ว่างแล้วครับ\n` +
           `รบกวนเลือกวันหรือรอบเวลาอื่นจากตารางว่างอีกครั้งนะครับ`;
       } else {
-        const normalizedService = b.serviceType === 'online_line' ? 'online_line' : 'in_clinic';
-        const isOnline = normalizedService === 'online_line';
+        const svcInfo = getServiceInfo(b.serviceType);
+        const normalizedService = svcInfo.key;
+        const isOnline = svcInfo.isPaidOnline;
         const endTime = resolveEndTime(b.time, normalizedService);
         const code = generateBookingCode(b.date, state.appointments);
         const cleanNotes = String(b.notes || '').trim();
@@ -355,8 +353,8 @@ export async function POST(request) {
           time: b.time,
           endTime,
           serviceType: normalizedService,
-          durationMinutes: isOnline ? ONLINE_COUNSELING_DURATION_MIN : IN_CLINIC_DURATION_MIN,
-          priceThb: isOnline ? ONLINE_COUNSELING_PRICE_THB : 0,
+          durationMinutes: svcInfo.durationMinutes,
+          priceThb: svcInfo.priceThb,
           paymentStatus: isOnline ? 'unpaid' : 'not_required',
           clientType: b.clientType === 'returning' ? 'returning' : 'new',
           name: String(b.name || 'ผู้รับบริการ').trim(),
@@ -393,9 +391,7 @@ export async function POST(request) {
         } catch {}
 
         lineShareUrl = buildPersonalLineUrl(createdBooking);
-        const serviceText = isOnline
-          ? `💬 ปรึกษาออนไลน์ 1 ชม. (${ONLINE_COUNSELING_PRICE_THB} บาท)`
-          : '🏥 ปรึกษาที่คลินิก (45 นาที)';
+        const serviceText = svcInfo.label;
 
         finalReply = [
           `✅ AI บันทึกคำขอจองคิวลงในตารางเว็บไซต์เรียบร้อยแล้วครับ! 🌸`,
@@ -407,7 +403,7 @@ export async function POST(request) {
           `⏱️ เวลา: ${createdBooking.time} - ${createdBooking.endTime} น.`,
           `👤 ชื่อ: ${createdBooking.name} (${createdBooking.phone})`,
           isOnline
-            ? `\n💳 ชำระค่าบริการ 350 บาท ได้ที่:\n${promptpayInfo}\n\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งสรุปคิว + ส่งสลิปเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันคิวและเปิดห้องปรึกษา 1 ชม. ครับ`
+            ? `\n💳 ชำระค่าบริการ ${svcInfo.priceThb} บาท ได้ที่:\n${promptpayInfo}\n\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งสรุปคิว + ส่งสลิปเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ`
             : `\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งรหัสคิวเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ (ตรวจสอบสถานะหรือขอเลื่อนนัดภายหลังได้ที่ปุ่ม "🔍 ตรวจสอบ/เลื่อนคิว" บนหน้าเว็บ)`
         ].join('\n');
       }
