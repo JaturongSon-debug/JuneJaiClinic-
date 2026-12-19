@@ -175,7 +175,7 @@
           </div>
         </div>
 
-        <!-- Phase 2 & 3: Online Counseling Pricing Tiers (500 / 900 / 350 THB) + Web AI Assistant -->
+        <!-- Phase 2 & 3: Online Counseling Pricing Tiers (500 / 900 / 450 THB) + Web AI Assistant -->
         <div class="online-counseling-banner">
           <div class="online-banner-badge">✨ ค่าใช้จ่ายรับคำปรึกษาออนไลน์ & พิมพ์แชททางไลน์</div>
           <div style="display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-bottom: 18px;">
@@ -215,10 +215,10 @@
             <div class="pricing-tier-card">
               <div class="tier-icon">💬</div>
               <div class="tier-name">พิมพ์แชท พูดคุยทางไลน์</div>
-              <div class="tier-price"><span>350</span> บาท</div>
-              <p class="tier-desc">พิมพ์แชทรับฟัง ระบาย หรือขอคำแนะนำผ่านทาง LINE / ห้องแชทคลินิก</p>
+              <div class="tier-price"><span>450</span> บาท</div>
+              <p class="tier-desc">พิมพ์แชทรับฟัง ระบาย หรือขอคำแนะนำผ่านทาง LINE / ห้องแชทคลินิก (1 ชั่วโมง)</p>
               <button type="button" class="btn-book-cta btn-select-service-tier" data-select-service="online_chat" style="background: #06C755;">
-                💬 จองพิมพ์แชททางไลน์ (350฿)
+                💬 จองพิมพ์แชททางไลน์ (450฿ / 1 ชม.)
               </button>
             </div>
           </div>
@@ -525,7 +525,7 @@
                 <input type="radio" name="serviceType" value="online_chat">
                 <div class="client-type-card">
                   <span class="title">💬 พิมพ์แชททางไลน์</span>
-                  <span class="subtitle">ราคา <strong>350 บาท</strong></span>
+                  <span class="subtitle">ราคา <strong>450 บาท / 1 ชม.</strong></span>
                 </div>
               </label>
             </div>
@@ -707,7 +707,7 @@
           <button type="button" class="ai-chip-btn" data-prompt="เช็กวันและรอบเวลาว่าง 7 วันข้างหน้าให้หน่อยครับ">🗓️ เช็ครอบว่าง 7 วัน</button>
           <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 30 นาที (500 บาท) ครับ">💻 ออนไลน์ 30 น. (500฿)</button>
           <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองปรึกษาออนไลน์ 60 นาที (900 บาท) ครับ">🌸 ออนไลน์ 60 น. (900฿)</button>
-          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองพิมพ์แชทพูดคุยทางไลน์ (350 บาท) ครับ">💬 พิมพ์แชทไลน์ (350฿)</button>
+          <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองพิมพ์แชทพูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) ครับ">💬 พิมพ์แชทไลน์ (450฿ / 1 ชม.)</button>
           <button type="button" class="ai-chip-btn" data-prompt="ต้องการจองคิวเข้าพบที่คลินิกครับ">🏥 จองเข้าคลินิก</button>
           <button type="button" class="ai-chip-btn" data-prompt="รีเซ็ต">🔄 เริ่มใหม่</button>
         </div>
@@ -719,7 +719,7 @@
             • 🏥 ปรึกษาที่คลินิก (45 นาที)<br>
             • 💻 ปรึกษาออนไลน์ 30 นาที — <strong>500 บาท</strong><br>
             • 🌸 ปรึกษาออนไลน์ 60 นาที — <strong>900 บาท</strong><br>
-            • 💬 พิมพ์แชทพูดคุยทางไลน์ — <strong>350 บาท</strong><br><br>
+            • 💬 พิมพ์แชท พูดคุยทางไลน์ — <strong>450 บาท / 1 ชั่วโมง</strong><br><br>
             สนใจจองรูปแบบไหน หรืออยากดูวันว่าง พิมพ์บอกได้เลยครับ
           </div>
         </div>
@@ -740,7 +740,7 @@
         </form>
       </div>
 
-      <!-- TAB 2: 1-Hour Online Counseling Room (350 THB) -->
+      <!-- TAB 2: 1-Hour Online Counseling Room (450 THB / 1 hr) -->
       <div id="aiTabCounseling" class="ai-tab-pane" style="display: none;">
         <div class="counseling-code-bar">
           <input type="text" id="counselingCodeInput" class="form-control" placeholder="กรอกรหัสคิว (เช่น JJ-20261212-01)" style="text-transform: uppercase;">
@@ -752,16 +752,16 @@
         <!-- Status & Timer Header -->
         <div id="counselingStatusBox" class="counseling-status-box">
           <div id="counselingStatusText">
-            กรอก <strong>รหัสคิวปรึกษาออนไลน์ (350 บาท / 1 ชม.)</strong> ด้านบนเพื่อตรวจสอบสถานะหรือเริ่มสนทนา<br>
+            กรอก <strong>รหัสคิวพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)</strong> ด้านบนเพื่อตรวจสอบสถานะหรือเริ่มสนทนา<br>
             <small style="color: var(--color-text-muted);">หรือหากต้องการคุยกับคุณหมอ/เจ้าหน้าที่ผ่าน LINE โดยตรง ทักได้ที่ LINE ID: <strong>junejaiclinic</strong></small>
           </div>
           <div id="counselingTimerBadge" class="counseling-timer-badge" style="display: none;">⏱️ 60:00</div>
         </div>
 
-        <!-- Payment Prompt Box (Shown while awaiting 350 THB verification) -->
+        <!-- Payment Prompt Box (Shown while awaiting 450 THB verification) -->
         <div id="counselingPaymentActions" class="counseling-payment-actions" style="display: none;">
           <div>
-            💳 <strong>ขั้นตอนเปิดสิทธิ์ 1 ชั่วโมง (350 บาท):</strong> โอนชำระที่ <strong id="counselingPromptPaySpan">พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)</strong>
+            💳 <strong>ขั้นตอนเปิดสิทธิ์ 1 ชั่วโมง (450 บาท):</strong> โอนชำระที่ <strong id="counselingPromptPaySpan">พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)</strong>
             แล้วกดส่งสลิปเข้า LINE คลินิกด้านล่าง เมื่อเจ้าหน้าที่กด <em>"เปิด 1 ชม."</em> ระบบจะเปิดห้องสนทนาทันที
           </div>
           <div style="display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap;">
@@ -777,7 +777,7 @@
         <div id="aiCounselingMessages" class="ai-chat-messages">
           <div class="ai-msg-bubble assistant">
             พื้นที่ตรงนี้พร้อมรับฟังทุกความรู้สึกของคุณโดยไม่ตัดสินครับ 🌸<br>
-            เมื่อรหัสคิวของคุณได้รับการยืนยันชำระค่าบริการ (350 บาท / 1 ชม.) แล้ว สามารถพิมพ์ระบายหรือขอคำแนะนำเบื้องต้นได้เลยครับ
+            เมื่อรหัสคิวของคุณได้รับการยืนยันชำระค่าบริการ (450 บาท / 1 ชั่วโมง) แล้ว สามารถพิมพ์ระบายหรือขอคำแนะนำเบื้องต้นได้เลยครับ
           </div>
         </div>
 
@@ -1036,7 +1036,7 @@
                       <option value="in_clinic">🏥 ปรึกษาที่คลินิก (45 นาที)</option>
                       <option value="online_30">💻 ปรึกษาออนไลน์ 30 นาที (500 บาท)</option>
                       <option value="online_60">🌸 ปรึกษาออนไลน์ 60 นาที (900 บาท)</option>
-                      <option value="online_chat">💬 พิมพ์แชทพูดคุยทางไลน์ (350 บาท)</option>
+                      <option value="online_chat">💬 พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)</option>
                     </select>
                   </div>
                   <div class="form-group">
@@ -1254,7 +1254,7 @@
               <option value="in_clinic">🏥 ปรึกษาที่คลินิก (45 นาที)</option>
               <option value="online_30">💻 ปรึกษาออนไลน์ 30 นาที — ราคา 500 บาท</option>
               <option value="online_60">🌸 ปรึกษาออนไลน์ 60 นาที — ราคา 900 บาท</option>
-              <option value="online_chat">💬 พิมพ์แชท พูดคุยทางไลน์ — ราคา 350 บาท</option>
+              <option value="online_chat">💬 พิมพ์แชท พูดคุยทางไลน์ — ราคา 450 บาท / 1 ชั่วโมง</option>
             </select>
           </div>
 

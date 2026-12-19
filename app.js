@@ -153,18 +153,18 @@
     },
     online_chat: {
       code: 'online_chat',
-      label: '💬 พิมพ์แชทพูดคุยทางไลน์ (350 บาท)',
-      shortLabel: '💬 พิมพ์แชท LINE (350฿)',
+      label: '💬 พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)',
+      shortLabel: '💬 พิมพ์แชท LINE (450฿ / 1 ชม.)',
       durationMinutes: 60,
-      priceThb: 350,
+      priceThb: 450,
       isPaidOnline: true
     },
     online_line: {
       code: 'online_line',
-      label: '💬 พิมพ์แชทพูดคุยทางไลน์ (350 บาท)',
-      shortLabel: '💬 พิมพ์แชท LINE (350฿)',
+      label: '💬 พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)',
+      shortLabel: '💬 พิมพ์แชท LINE (450฿ / 1 ชม.)',
       durationMinutes: 60,
-      priceThb: 350,
+      priceThb: 450,
       isPaidOnline: true
     }
   };
@@ -1101,7 +1101,7 @@
           'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 เลือกรูปแบบบริการที่ต้องการจองได้เลยครับ:\n' +
           '• ปรึกษาออนไลน์ 30 นาที (500 บาท)\n' +
           '• ปรึกษาออนไลน์ 60 นาที (900 บาท)\n' +
-          '• พิมพ์แชทพูดคุยทางไลน์ (350 บาท)\n' +
+          '• พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)\n' +
           '• เข้าพบที่คลินิก (45 นาที)'
       };
     }
@@ -1112,7 +1112,7 @@
       return {
         replyText:
           `🗓️ ตารางวันเวลาว่างล่าสุดของ จุนใจ คลินิก:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}\n\n` +
-          `💰 ค่าใช้จ่ายรับคำปรึกษาออนไลน์:\n• ออนไลน์ 30 นาที = 500 บาท\n• ออนไลน์ 60 นาที = 900 บาท\n• พิมพ์แชททางไลน์ = 350 บาท\n• เข้าพบที่คลินิก = 45 นาที`
+          `💰 ค่าใช้จ่ายรับคำปรึกษาออนไลน์:\n• ออนไลน์ 30 นาที = 500 บาท\n• ออนไลน์ 60 นาที = 900 บาท\n• พิมพ์แชท พูดคุยทางไลน์ = 450 บาท / 1 ชั่วโมง\n• เข้าพบที่คลินิก = 45 นาที`
       };
     }
 
@@ -1157,7 +1157,7 @@
 
     if (/ออนไลน์\s*30|30\s*นาที|500/.test(msg)) localAiDraft.serviceType = 'online_30';
     else if (/ออนไลน์\s*60|60\s*นาที|900/.test(msg)) localAiDraft.serviceType = 'online_60';
-    else if (/พิม.*แชท|แชท.*ไลน์|พูดคุยทางไลน์|350|แชท/.test(msg)) localAiDraft.serviceType = 'online_chat';
+    else if (/พิม.*แชท|แชท.*ไลน์|พูดคุยทางไลน์|450|แชท/.test(msg)) localAiDraft.serviceType = 'online_chat';
     else if (/คลินิก|เข้าพบ/.test(msg)) localAiDraft.serviceType = 'in_clinic';
 
     const iso = msg.match(/\b(202\d-\d{2}-\d{2})\b/);
@@ -1186,7 +1186,7 @@
           'ต้องการจองรับคำปรึกษารูปแบบไหนครับ?\n' +
           '1️⃣ พิมพ์ "ออนไลน์ 30 นาที" (ราคา 500 บาท)\n' +
           '2️⃣ พิมพ์ "ออนไลน์ 60 นาที" (ราคา 900 บาท)\n' +
-          '3️⃣ พิมพ์ "พิมพ์แชทไลน์" (ราคา 350 บาท)\n' +
+          '3️⃣ พิมพ์ "พิมพ์แชทไลน์ 450" (ราคา 450 บาท / 1 ชั่วโมง)\n' +
           '4️⃣ พิมพ์ "เข้าคลินิก" (45 นาที ชำระที่คลินิก)'
       };
     }
@@ -1738,7 +1738,7 @@
     if (action === 'activate_online') {
       const target = state.appointments.find(a => a.id === id);
       const svc = getClientServiceInfo(target?.serviceType);
-      const reqPrice = Number(target?.priceThb) || svc.priceThb || 350;
+      const reqPrice = Number(target?.priceThb) || svc.priceThb || 450;
       const durMins = Number(target?.durationMinutes) || svc.durationMinutes || 60;
       if (!confirm(`ยืนยันว่าได้รับชำระเงิน ${reqPrice} บาทแล้ว และเปิดสิทธิ์ให้คำปรึกษาออนไลน์ (${durMins} นาที)?`)) return;
       if (cloudEnabled) {

@@ -3,7 +3,7 @@
 -- Run this SQL once in Supabase Dashboard -> SQL Editor -> New Query
 -- ============================================================================
 
--- 1. Appointments Table (รองรับทั้งจองเข้าคลินิก 45 นาที และปรึกษาออนไลน์ผ่าน LINE 1 ชม. 350 บาท)
+-- 1. Appointments Table (รองรับทั้งจองเข้าคลินิก 45 นาที, ออนไลน์ 30/60 นาที และพิมพ์แชททางไลน์ 450 บาท / 1 ชม.)
 CREATE TABLE IF NOT EXISTS public.appointments (
   id TEXT PRIMARY KEY,
   code TEXT UNIQUE NOT NULL,
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS public.appointments (
   service_type TEXT NOT NULL DEFAULT 'in_clinic'
     CHECK (service_type IN ('in_clinic', 'online_30', 'online_60', 'online_chat', 'online_line')),
   duration_minutes INTEGER NOT NULL DEFAULT 45,
-  price_thb INTEGER NOT NULL DEFAULT 0,    -- 0 (ตามตกลงที่คลินิก) หรือ 350 (ออนไลน์ LINE 1 ชม.)
+  price_thb INTEGER NOT NULL DEFAULT 0,    -- 0 (ตามตกลงที่คลินิก) / 450 (พิมพ์แชทไลน์ 1 ชม.) / 500 (ออนไลน์ 30 น.) / 900 (ออนไลน์ 60 น.)
   payment_status TEXT NOT NULL DEFAULT 'not_required'
     CHECK (payment_status IN ('not_required', 'unpaid', 'pending_verify', 'paid')),
   client_type TEXT NOT NULL DEFAULT 'new'
@@ -70,7 +70,7 @@ INSERT INTO public.clinic_settings (key, value)
 VALUES ('admin_pin', '1234')
 ON CONFLICT (key) DO NOTHING;
 
--- 5. LINE OA Sessions Table (เก็บสถานะแชท AI จองคิว และจับเวลาปรึกษาออนไลน์ 1 ชม. / 350 บาท)
+-- 5. LINE OA Sessions Table (เก็บสถานะแชท AI จองคิว และจับเวลาพิมพ์แชททางไลน์ 1 ชม. / 450 บาท)
 CREATE TABLE IF NOT EXISTS public.line_sessions (
   line_user_id TEXT PRIMARY KEY,
   display_name TEXT,

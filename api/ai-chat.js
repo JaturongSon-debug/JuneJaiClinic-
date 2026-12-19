@@ -168,7 +168,7 @@ export async function POST(request) {
     const state = await getClinicState();
 
     // =========================================================================
-    // MODE 2: 1-Hour Online Counseling Room (350 THB / 1 Hour) + Auto Case Summary
+    // MODE 2: 1-Hour Online Counseling Room (450 THB / 1 Hour) + Auto Case Summary
     // =========================================================================
     if (mode === 'counseling') {
       const code = String(bookingCode || '').trim().toUpperCase();
@@ -287,7 +287,7 @@ export async function POST(request) {
       });
       return Response.json({
         replyText:
-          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการให้ช่วยเช็ครอบว่าง จองคิวเข้าคลินิก หรือจองปรึกษาออนไลน์ 350 บาท / 1 ชม. พิมพ์บอกได้เลยครับ',
+          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการให้ช่วยเช็ครอบว่าง จองคิวเข้าคลินิก หรือจองพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) พิมพ์บอกได้เลยครับ',
         bookingCreated: null
       });
     }

@@ -1,7 +1,7 @@
 /**
  * /api/appointments
  * POST   — Create a new appointment (Customer bookings are ALWAYS 'pending' waiting for Staff confirmation!)
- * PATCH  — Admin ONLY (x-admin-pin required): Confirm booking, cancel, confirm 350฿ & open 1-hr room, or generate AI Case Summary
+ * PATCH  — Admin ONLY (x-admin-pin required): Confirm booking, cancel, confirm online payment & open room, or generate AI Case Summary
  * DELETE — Admin ONLY: Delete appointment
  */
 

@@ -2,7 +2,7 @@
  * /api/line-webhook
  * LINE Official Account Messaging API Webhook
  * 1. AI Booking Assistant: chats with client, checks live Supabase availability, and auto-inserts confirmed booking into Website DB
- * 2. Online Counseling (350 THB / 1 hr): tracks 1-hour session countdown and provides empathetic AI listening/guidance in LINE chat
+ * 2. Online Counseling (450 THB / 1 hr): tracks 1-hour session countdown and provides empathetic AI listening/guidance in LINE chat
  */
 
 import {
@@ -77,7 +77,7 @@ async function handleTextEvent(event) {
     });
     await replyLineText(
       replyToken,
-      'เริ่มการสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการจองคิวเข้าคลินิก หรือปรึกษาออนไลน์ผ่านแชท LINE (350 บาท / 1 ชม.) แจ้งได้เลยนะครับ'
+      'เริ่มการสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการจองคิวเข้าคลินิก หรือพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) แจ้งได้เลยนะครับ'
     );
     return;
   }
@@ -104,7 +104,7 @@ async function handleTextEvent(event) {
         replyToken,
         `ครบกำหนดเวลา 1 ชั่วโมงสำหรับรอบให้คำปรึกษาออนไลน์แล้วนะครับ 🌸\n\n` +
           `ขอบคุณที่ไว้วางใจให้ จุนใจ คลินิก ได้รับฟังและอยู่เคียงข้างในวันนี้ครับ\n` +
-          `หากต้องการต่อรอบปรึกษาออนไลน์ (350 บาท / 1 ชม.) หรือนัดหมายเข้ามาพูดคุยที่คลินิก สามารถพิมพ์แจ้งได้เลยนะครับ`
+          `หากต้องการต่อรอบพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) หรือนัดหมายเข้ามาพูดคุยที่คลินิก สามารถพิมพ์แจ้งได้เลยนะครับ`
       );
       return;
     }
@@ -219,7 +219,7 @@ async function handleTextEvent(event) {
         `👤 ชื่อ: ${created.name}`,
         `📞 โทร: ${created.phone}`,
         isOnline
-          ? `\n💳 ขั้นตอนเปิดรอบปรึกษาออนไลน์ (350 บาท / 1 ชม.):\nโอนชำระที่ ${promptpay}\nจากนั้นส่งภาพสลิปในแชทนี้ได้เลยครับ เมื่อเจ้าหน้าที่ยืนยัน ระบบจะเปิดรอบสนทนา 1 ชั่วโมงทันทีครับ`
+          ? `\n💳 ขั้นตอนเปิดรอบพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง):\nโอนชำระที่ ${promptpay}\nจากนั้นส่งภาพสลิปในแชทนี้ได้เลยครับ เมื่อเจ้าหน้าที่ยืนยัน ระบบจะเปิดรอบสนทนา 1 ชั่วโมงทันทีครับ`
           : `\n📍 สถานที่: 141/1 ม.1 ซอย ประภัสสร ถ.บรมอาสน์ ต.ท่าเสา อ.เมือง จ.อุตรดิตถ์\nเจ้าหน้าที่จะตรวจสอบและยืนยันคิวให้อีกครั้งครับ`
       ].join('\n');
 
@@ -253,8 +253,8 @@ async function handleImageEvent(event) {
     if (staffTarget) {
       await pushLineText(
         staffTarget,
-        `💳 ลูกค้า "${session.display_name || userId}" ส่งภาพสลิปชำระเงิน 350 บาท (ปรึกษาออนไลน์ 1 ชม.) เข้ามาใน LINE OA แล้วครับ\n` +
-          `กรุณาตรวจสอบสลิปและกดปุ่ม "ยืนยันชำระ 350฿ / เปิดสิทธิ์ 1 ชม." ในหน้า Admin Portal ของเว็บไซต์ได้เลยครับ`
+        `💳 ลูกค้า "${session.display_name || userId}" ส่งภาพสลิปชำระเงิน 450 บาท (พิมพ์แชท พูดคุยทางไลน์ 1 ชม.) เข้ามาใน LINE OA แล้วครับ\n` +
+          `กรุณาตรวจสอบสลิปและกดปุ่ม "ยืนยันชำระ 450฿ / เปิดสิทธิ์ 1 ชม." ในหน้า Admin Portal ของเว็บไซต์ได้เลยครับ`
       );
     }
 
