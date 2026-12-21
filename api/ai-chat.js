@@ -23,12 +23,14 @@ import {
   resolveEndTime,
   generateBookingCode,
   getUpcomingAvailabilitySummary,
+  getBangkokDateStr,
   formatThaiDate
 } from '../lib/schedule.js';
 import {
   runBookingAssistant,
   runOnlineCounseling,
-  buildDeterministicCaseSummary
+  buildDeterministicCaseSummary,
+  stripChatMarkdown
 } from '../lib/ai.js';
 import { notifyStaffNewBooking } from '../lib/line.js';
 import { syncBookingsAndRevenueToSheets } from '../lib/sheets.js';
@@ -53,6 +55,20 @@ function buildPersonalLineUrl(appointment) {
         : `*(จองผ่านผู้ช่วย AI หน้าเว็บไซต์ — รอเจ้าหน้าที่คอนเฟิร์มนัดหมาย)*`)
   );
   return `https://line.me/R/ti/p/~junejaiclinic?text=${msg}`;
+}
+
+function isValidBookingDateStr(dateStr) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  if (y < 2024 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() + 1 === m && dt.getUTCDate() === d;
+}
+
+function isValidBookingTimeStr(timeStr) {
+  if (typeof timeStr !== 'string' || !/^\d{2}:\d{2}$/.test(timeStr)) return false;
+  const [hh, mm] = timeStr.split(':').map(Number);
+  return hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59;
 }
 
 function unpackSessionHistoryAndDraft(rawHistory) {
@@ -287,8 +303,10 @@ export async function POST(request) {
       });
       return Response.json({
         replyText:
-          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการให้ช่วยเช็ครอบว่าง จองคิวเข้าคลินิก หรือจองพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) พิมพ์บอกได้เลยครับ',
-        bookingCreated: null
+          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 ต้องการให้ช่วยตอบคำถาม เช็ครอบว่าง จองคิวเข้าคลินิก ออนไลน์ (500฿ / 900฿) หรือจองพิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง) พิมพ์บอกได้เลยครับ',
+        bookingCreated: null,
+        engine: 'builtin_thai',
+        intent: 'reset'
       });
     }
 
@@ -313,101 +331,182 @@ export async function POST(request) {
     let createdBooking = null;
     let lineShareUrl = null;
     let nextDraft = aiResult.draft || {};
+    const engineUsed = aiResult.engine || 'builtin_thai';
+    const intentUsed = aiResult.intent || null;
     const promptpayInfo = process.env.PROMPTPAY_INFO || 'พร้อมเพย์ 080-479-5449 (จุนใจ คลินิก)';
+
+    const availFallbackLines = availability
+      .filter((d) => !d.isClosed && d.availableTimes.length > 0)
+      .slice(0, 5)
+      .map((d) => `• ${d.thaiDate} (${d.date}): ว่างเวลา ${d.availableTimes.join(', ')} น.`)
+      .join('\n');
 
     if (aiResult.action === 'create_booking' && aiResult.booking) {
       const b = aiResult.booking;
-      const rules = getOperatingRules(b.date, state.customHolidays);
-      const isTaken = state.appointments.some(
-        (a) => a.date === b.date && a.time === b.time && a.status !== 'cancelled'
-      );
-      const isBlocked = state.blockedSlots.some((s) => s.date === b.date && s.time === b.time);
+      const todayStr = getBangkokDateStr(0);
+      const cleanName = String(b.name || prevDraft.name || '').trim();
+      const cleanPhoneDigits = String(b.phone || prevDraft.phone || '').replace(/\D/g, '');
+      const hasValidName = cleanName.length >= 2 && cleanName !== 'ผู้รับบริการ';
+      const hasValidPhone = /^0\d{8,9}$/.test(cleanPhoneDigits);
 
-      if (rules.isClosed || isTaken || isBlocked) {
-        finalReply =
-          `ขออภัยครับ รอบวันที่ ${formatThaiDate(b.date)} เวลา ${b.time} น. ไม่ว่างแล้วครับ\n` +
-          `รบกวนเลือกวันหรือรอบเวลาอื่นจากตารางว่างอีกครั้งนะครับ`;
-      } else {
-        const svcInfo = getServiceInfo(b.serviceType);
-        const normalizedService = svcInfo.key;
-        const isOnline = svcInfo.isPaidOnline;
-        const endTime = resolveEndTime(b.time, normalizedService);
-        const code = generateBookingCode(b.date, state.appointments);
-        const cleanNotes = String(b.notes || '').trim();
+      const buildRecoveredDraft = (overrides = {}) => {
+        const base = {
+          ...prevDraft,
+          ...(b.serviceType ? { serviceType: getServiceInfo(b.serviceType).key } : {}),
+          ...(hasValidName ? { name: cleanName } : {}),
+          ...(hasValidPhone ? { phone: cleanPhoneDigits } : {}),
+          ...(b.lineId ? { lineId: String(b.lineId).trim() } : {}),
+          ...(b.clientType ? { clientType: b.clientType === 'returning' ? 'returning' : 'new' } : {}),
+          ...(b.notes ? { notes: String(b.notes).trim() } : {}),
+          awaitingConfirm: false,
+          ...overrides
+        };
+        if (base.date === null) delete base.date;
+        if (base.time === null) delete base.time;
+        return base;
+      };
 
-        const initialSummary = buildDeterministicCaseSummary(
-          {
-            name: String(b.name || 'ผู้รับบริการ').trim(),
-            clientType: b.clientType,
-            serviceType: normalizedService,
-            notes: cleanNotes
-          },
-          []
-        );
-
-        // STRICT RULE: AI-created booking ALWAYS enters DB with status = 'pending' (Staff must confirm!)
-        createdBooking = await createAppointment({
-          id: `apt-ai-${Date.now()}`,
-          code,
-          date: b.date,
-          time: b.time,
-          endTime,
-          serviceType: normalizedService,
-          durationMinutes: svcInfo.durationMinutes,
-          priceThb: svcInfo.priceThb,
-          paymentStatus: isOnline ? 'unpaid' : 'not_required',
-          clientType: b.clientType === 'returning' ? 'returning' : 'new',
-          name: String(b.name || 'ผู้รับบริการ').trim(),
-          phone: String(b.phone || '-').trim(),
-          lineId: String(b.lineId || '-').trim(),
-          notes: cleanNotes,
-          aiSummary: initialSummary,
-          status: 'pending',
-          source: 'web_ai'
+      if (!isValidBookingDateStr(b.date) || !isValidBookingTimeStr(b.time)) {
+        const validDate = isValidBookingDateStr(b.date) && b.date >= todayStr ? b.date : null;
+        const validTime = isValidBookingTimeStr(b.time) ? b.time : null;
+        nextDraft = buildRecoveredDraft({
+          date: validDate,
+          time: validTime,
+          expectedField: !validDate ? 'date' : 'time'
         });
+        finalReply =
+          `ขออภัยครับ รูปแบบวันที่หรือเวลาที่ระบุยังไม่ตรงกับตารางเปิดทำการของคลินิก 🙏\n` +
+          `กรุณาเลือกวันและเวลาจากรอบที่ยังว่างด้านล่างนี้อีกครั้งนะครับ:\n` +
+          `${availFallbackLines || '• กรุณาระบุวันที่รูปแบบ YYYY-MM-DD และเวลารอบทำการ (จ.-ศ. 18:00, 19:00 / เสาร์ 09:00-15:00 น.)'}`;
+      } else {
+        const isPast = b.date < todayStr;
+        const rules = getOperatingRules(b.date, state.customHolidays);
+        const isValidSlot = Array.isArray(rules.slots) && rules.slots.some((s) => s.time === b.time);
+        const isTaken = state.appointments.some(
+          (a) => a.date === b.date && a.time === b.time && a.status !== 'cancelled'
+        );
+        const isBlocked = state.blockedSlots.some((s) => s.date === b.date && s.time === b.time);
 
-        nextDraft = {};
-
-        if (isOnline) {
-          await upsertLineSession({
-            line_user_id: `web:${createdBooking.code}`,
-            display_name: createdBooking.name,
-            mode: 'online_counseling',
-            appointment_id: createdBooking.id,
-            session_status: 'awaiting_payment',
-            conversation_history: []
+        if (isPast || rules.isClosed) {
+          nextDraft = buildRecoveredDraft({
+            date: null,
+            time: null,
+            expectedField: 'date'
           });
-        }
+          finalReply = isPast
+            ? `ขออภัยครับ วันที่ ${formatThaiDate(b.date)} เป็นวันที่ผ่านมาแล้วครับ 🙏\nกรุณาเลือกวันนัดหมายตั้งแต่วันนี้เป็นต้นไปจากตารางว่างอีกครั้งนะครับ:\n${availFallbackLines}`
+            : `ขออภัยครับ วันที่ ${formatThaiDate(b.date)} คลินิกปิดทำการ (${rules.reason}) 🙏\nรบกวนเลือกวันอื่นจากตารางว่างด้านล่างนี้ครับ (ข้อมูลชื่อและบริการของคุณยังเก็บไว้ให้ครับ):\n${availFallbackLines}`;
+        } else if (!isValidSlot || isTaken || isBlocked) {
+          nextDraft = buildRecoveredDraft({
+            date: b.date,
+            time: null,
+            expectedField: 'time'
+          });
+          const openSlotsOnDate = (rules.slots || [])
+            .map((s) => s.time)
+            .filter(
+              (t) =>
+                !state.appointments.some((a) => a.date === b.date && a.time === t && a.status !== 'cancelled') &&
+                !state.blockedSlots.some((s) => s.date === b.date && s.time === t)
+            );
+          finalReply =
+            `ขออภัยครับ รอบวันที่ ${formatThaiDate(b.date)} เวลา ${b.time} น. ไม่ว่างหรืออยู่นอกรอบเวลาทำการครับ\n` +
+            (openSlotsOnDate.length > 0
+              ? `รอบเวลาที่ยังว่างในวันที่ ${formatThaiDate(b.date)} คือ: ${openSlotsOnDate.join(', ')} น. เลือกรอบไหนดีครับ?`
+              : `วันนี้คิวเต็มแล้วครับ รบกวนเลือกวันหรือรอบเวลาอื่นจากตารางว่างอีกครั้งนะครับ:\n${availFallbackLines || '• สามารถดูวันว่างเพิ่มเติมบนปฏิทินหน้าเว็บไซต์ได้ครับ'}`);
+        } else if (!hasValidName || !hasValidPhone) {
+          nextDraft = buildRecoveredDraft({
+            date: b.date,
+            time: b.time,
+            expectedField: !hasValidName ? 'name' : 'phone'
+          });
+          finalReply = !hasValidName
+            ? `ได้รอบ ${formatThaiDate(b.date)} เวลา ${b.time} น. ครับ\n👤 รบกวนแจ้งชื่อ หรือชื่อเล่นที่สะดวกให้คลินิกเรียกก่อนบันทึกคิวครับ?`
+            : `ขอบคุณครับคุณ${cleanName.replace(/^คุณ/, '')} 📞 รบกวนแจ้งเบอร์โทรศัพท์ติดต่อ (ตัวเลข 9-10 หลัก) ให้ครบถ้วนก่อนบันทึกคิวครับ?`;
+        } else {
+          const svcInfo = getServiceInfo(b.serviceType);
+          const normalizedService = svcInfo.key;
+          const isOnline = svcInfo.isPaidOnline;
+          const endTime = resolveEndTime(b.time, normalizedService);
+          const code = generateBookingCode(b.date, state.appointments);
+          const cleanNotes = String(b.notes || prevDraft.notes || '').trim();
 
-        try {
-          await notifyStaffNewBooking(createdBooking);
-        } catch {}
+          const initialSummary = buildDeterministicCaseSummary(
+            {
+              name: cleanName,
+              clientType: b.clientType,
+              serviceType: normalizedService,
+              notes: cleanNotes
+            },
+            []
+          );
 
-        try {
-          const freshState = await getClinicState();
-          if (freshState.sheetsWebhookUrl) {
-            await syncBookingsAndRevenueToSheets(freshState.appointments, freshState.sheetsWebhookUrl);
+          // STRICT RULE: AI-created booking ALWAYS enters DB with status = 'pending' (Staff must confirm!)
+          createdBooking = await createAppointment({
+            id: `apt-ai-${Date.now()}`,
+            code,
+            date: b.date,
+            time: b.time,
+            endTime,
+            serviceType: normalizedService,
+            durationMinutes: svcInfo.durationMinutes,
+            priceThb: svcInfo.priceThb,
+            paymentStatus: isOnline ? 'unpaid' : 'not_required',
+            clientType: b.clientType === 'returning' ? 'returning' : 'new',
+            name: cleanName,
+            phone: cleanPhoneDigits,
+            lineId: String(b.lineId || prevDraft.lineId || '-').trim(),
+            notes: cleanNotes,
+            aiSummary: initialSummary,
+            status: 'pending',
+            source: 'web_ai'
+          });
+
+          nextDraft = {};
+
+          if (isOnline) {
+            await upsertLineSession({
+              line_user_id: `web:${createdBooking.code}`,
+              display_name: createdBooking.name,
+              mode: 'online_counseling',
+              appointment_id: createdBooking.id,
+              session_status: 'awaiting_payment',
+              conversation_history: []
+            });
           }
-        } catch {}
 
-        lineShareUrl = buildPersonalLineUrl(createdBooking);
-        const serviceText = svcInfo.label;
+          try {
+            await notifyStaffNewBooking(createdBooking);
+          } catch {}
 
-        finalReply = [
-          `✅ AI บันทึกคำขอจองคิวลงในตารางเว็บไซต์เรียบร้อยแล้วครับ! 🌸`,
-          `━━━━━━━━━━━━━━━━━━`,
-          `📌 รหัสคิวของคุณ: ${createdBooking.code}`,
-          `⏳ สถานะคิว: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด`,
-          `🛎️ บริการ: ${serviceText}`,
-          `🗓️ วันที่: ${formatThaiDate(createdBooking.date)}`,
-          `⏱️ เวลา: ${createdBooking.time} - ${createdBooking.endTime} น.`,
-          `👤 ชื่อ: ${createdBooking.name} (${createdBooking.phone})`,
-          isOnline
-            ? `\n💳 ชำระค่าบริการ ${svcInfo.priceThb} บาท ได้ที่:\n${promptpayInfo}\n\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งสรุปคิว + ส่งสลิปเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ`
-            : `\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งรหัสคิวเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ (ตรวจสอบสถานะหรือขอเลื่อนนัดภายหลังได้ที่ปุ่ม "🔍 ตรวจสอบ/เลื่อนคิว" บนหน้าเว็บ)`
-        ].join('\n');
+          try {
+            const freshState = await getClinicState();
+            if (freshState.sheetsWebhookUrl) {
+              await syncBookingsAndRevenueToSheets(freshState.appointments, freshState.sheetsWebhookUrl);
+            }
+          } catch {}
+
+          lineShareUrl = buildPersonalLineUrl(createdBooking);
+          const serviceText = svcInfo.label;
+
+          finalReply = [
+            `✅ AI บันทึกคำขอจองคิวลงในตารางเว็บไซต์เรียบร้อยแล้วครับ! 🌸`,
+            `━━━━━━━━━━━━━━━━━━`,
+            `📌 รหัสคิวของคุณ: ${createdBooking.code}`,
+            `⏳ สถานะคิว: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด`,
+            `🛎️ บริการ: ${serviceText}`,
+            `🗓️ วันที่: ${formatThaiDate(createdBooking.date)}`,
+            `⏱️ เวลา: ${createdBooking.time} - ${createdBooking.endTime} น.`,
+            `👤 ชื่อ: ${createdBooking.name} (${createdBooking.phone})`,
+            isOnline
+              ? `\n💳 ชำระค่าบริการ ${svcInfo.priceThb} บาท ได้ที่:\n${promptpayInfo}\n\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งสรุปคิว + ส่งสลิปเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ`
+              : `\n👉 กดปุ่มสีเขียวด้านล่างเพื่อส่งรหัสคิวเข้า LINE คลินิก (junejaiclinic) เพื่อให้เจ้าหน้าที่ยืนยันการลงนัดได้เลยครับ (ตรวจสอบสถานะหรือขอเลื่อนนัดภายหลังได้ที่ปุ่ม "🔍 ตรวจสอบ/เลื่อนคิว" บนหน้าเว็บ)`
+          ].join('\n');
+        }
       }
     }
+
+    finalReply = stripChatMarkdown(finalReply);
 
     const nextMessages = createdBooking
       ? []
@@ -429,7 +528,9 @@ export async function POST(request) {
       replyText: finalReply,
       bookingCreated: createdBooking,
       lineShareUrl,
-      promptpayInfo
+      promptpayInfo,
+      engine: engineUsed,
+      intent: intentUsed
     });
   } catch (err) {
     console.error('[POST /api/ai-chat] Error:', err);

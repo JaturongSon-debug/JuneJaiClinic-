@@ -1042,11 +1042,17 @@
     btn.addEventListener('click', () => switchAiTab(btn.dataset.aiTab));
   });
 
+  function cleanChatBubbleText(raw) {
+    return String(raw || '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/`([^`]+)`/g, '$1');
+  }
+
   function appendChatBubble(container, role, text) {
     if (!container) return null;
     const div = document.createElement('div');
     div.className = `ai-msg-bubble ${role}`;
-    div.textContent = text;
+    div.textContent = cleanChatBubbleText(text);
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
     return div;
@@ -1092,102 +1098,571 @@
     return list;
   }
 
+  function isValidLocalCalendarDate(y, m, d) {
+    if (y < 2024 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() + 1 === m && dt.getDate() === d;
+  }
+
+  function isValidLocalLineId(cand) {
+    if (!cand || !/^[a-zA-Z0-9._@-]{2,32}$/.test(cand)) return false;
+    if (/^(?:450|500|900|30|45|60|id|oa|official|junejaiclinic|none|null)$/i.test(cand)) return false;
+    if (/^\d{1,4}$/.test(cand) || /^\d{1,2}[:.]\d{2}$/.test(cand)) return false;
+    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(cand) || /^\d{1,2}-\d{1,2}-\d{2,4}$/.test(cand)) return false;
+    return true;
+  }
+
+  function detectLocalCustomerLineId(s) {
+    const exp = s.match(/(?<!ออน|ขอ\s*|ถาม\s*)(?:line\s*id|id\s*line|ไอดีไลน์|ไลน์\s*(?:id|ไอดี))\s*[:=]?\s*([a-zA-Z0-9._@-]{2,32})/i);
+    if (exp && isValidLocalLineId(exp[1])) return exp[1];
+    const sh = s.match(/(?<!ออน|พิมพ์แชท|พิมแชท|แชท|คุย|ทาง|แอด|ขอ|ทัก|ติดต่อ|ส่ง|เข้า)(?:(?<![a-zA-Z])line(?![a-zA-Z])|ไลน์)\s*[:=]?\s*([a-zA-Z0-9._@-]{2,32})/i);
+    if (sh && isValidLocalLineId(sh[1])) return sh[1];
+    return null;
+  }
+
+  const LOCAL_NAME_STOP_RE =
+    /^(?:เบอร์|โทร|ไลน์|line|ไอดี|id|เรื่อง|ประเด็น|อาการ|ปรึกษา|จอง|นัด|ต้องการ|อยาก|วัน|พรุ่งนี้|วันนี้|มะรืน|จันทร์|อังคาร|พุธ|พฤหัส|ศุกร์|เสาร์|อาทิตย์|เวลา|รอบ|ตอน|บ่าย|ทุ่ม|ออนไลน์|คลินิก|เข้าคลินิก|เข้าพบ|พิมพ์แชท|พิมแชท|แชท|รายใหม่|รายเก่า|ครับ|ค่ะ|คับ|คะ|จ้า|นะ)/i;
+
+  function cleanLocalNameToken(tok) {
+    let t = String(tok || '').trim();
+    const s1 = t.replace(/(?:เบอร์โทร|เบอร์|โทรศัพท์|โทร|ไอดีไลน์|ไลน์)$/, '');
+    if (s1.length >= 2) t = s1;
+    const s2 = t.replace(/(?:นะครับ|นะคะ|นะคับ|ครับ|ค่ะ|คับ|จ้า|นะ)$/, '');
+    if (s2.length >= 2) t = s2;
+    return t.trim();
+  }
+
+  function extractLocalCustomerName(s, expectedField) {
+    if (!s || /ชื่ออะไร/.test(s)) return null;
+    const pm = s.match(/(?:ผมชื่อ|หนูชื่อ|ดิฉันชื่อ|ชื่อเล่น|ชื่อ)\s*(?:คุณ\s*)?([ก-๙a-zA-Z]{2,30})(?:\s+([ก-๙a-zA-Z]{2,30}))?/);
+    if (pm) {
+      if (LOCAL_NAME_STOP_RE.test(pm[1]) || /^(?:อะไร|ไร|คลินิก|หมอ)$/i.test(pm[1])) return null;
+      const f = cleanLocalNameToken(pm[1]);
+      if (!f || f.length < 2) return null;
+      if (pm[2] && !LOCAL_NAME_STOP_RE.test(pm[2])) {
+        const sec = cleanLocalNameToken(pm[2]);
+        if (sec && sec.length >= 2 && !LOCAL_NAME_STOP_RE.test(sec)) return `${f} ${sec}`;
+      }
+      return f;
+    }
+    if (expectedField === 'name' && s.length >= 2 && s.length <= 45 && !/\d{3}/.test(s)) {
+      const toks = s.replace(/^คุณ\s*/, 'คุณ').split(/\s+/).filter(Boolean);
+      if (!toks.length) return null;
+      const t1 = cleanLocalNameToken(toks[0]);
+      if (!t1 || LOCAL_NAME_STOP_RE.test(t1.replace(/^คุณ/, ''))) return null;
+      if (toks[1] && !LOCAL_NAME_STOP_RE.test(toks[1])) {
+        const t2 = cleanLocalNameToken(toks[1]);
+        if (t2 && !LOCAL_NAME_STOP_RE.test(t2)) return `${t1} ${t2}`;
+      }
+      return t1;
+    }
+    return null;
+  }
+
+  function parseLocalTimeFromText(s) {
+    const cleanTimeMsg = String(s || '')
+      .replace(/(?<!\d)2\d{3}-\d{1,2}-\d{1,2}(?!\d)/g, ' ')
+      .replace(/(?<!\d)\d{1,2}\/\d{1,2}(?:\/(?:25\d{2}|20\d{2}|6[7-9]|7\d|2[4-9]))?(?!\d)/g, ' ')
+      .replace(/0\d{1,2}[-\s]?\d{3}[-\s]?\d{3,4}/g, ' ')
+      .replace(/(?<!\d)(?:30|45|60)\s*นาที/g, ' ')
+      .replace(/(?<!\d)(?:450|500|900)\s*(?:บาท|฿)?/g, ' ');
+    const tm = cleanTimeMsg.match(/(?<!\d)(0?[89]|1[0-9]|20)[:.](00|30|45)(?!\d)/);
+    if (tm) return `${String(Number(tm[1])).padStart(2, '0')}:${tm[2] === '00' ? '00' : tm[2]}`;
+    if (/(?<!\d)6\s*โมง(?:\s*เย็น)?|หกโมง(?:\s*เย็น)?|(?<!\d)18\s*(?:น\.?|นาฬิกา|โมง)(?!\d)/.test(cleanTimeMsg)) return '18:00';
+    if (/(?<!\d)1\s*ทุ่ม|หนึ่งทุ่ม|ทุ่มนึง|ทุ่มหนึ่ง|(?<!\d)19\s*(?:น\.?|นาฬิกา|โมง)(?!\d)|^\s*ทุ่ม\s*$/.test(cleanTimeMsg)) return '19:00';
+    if (/(?<!\d)3\s*โมงเช้า|สามโมงเช้า|(?<!\d)0?9\s*(?:โมง(?:\s*เช้า)?|น\.?|นาฬิกา)(?!\d)|เก้าโมง/.test(cleanTimeMsg)) return '09:00';
+    if (/(?<!\d)4\s*โมงเช้า|สี่โมงเช้า|(?<!\d)10\s*(?:โมง(?:\s*เช้า)?|น\.?|นาฬิกา)(?!\d)|สิบโมง/.test(cleanTimeMsg)) return '10:00';
+    if (/(?<!\d)5\s*โมงเช้า|ห้าโมงเช้า|(?<!\d)11\s*(?:โมง(?:\s*เช้า)?|น\.?|นาฬิกา)(?!\d)|สิบเอ็ดโมง/.test(cleanTimeMsg)) return '11:00';
+    if (/บ่ายโมง|บ่าย\s*1(?!\d)|(?<!\d)13\s*(?:น\.?|นาฬิกา|โมง)(?!\d)/.test(cleanTimeMsg)) return '13:00';
+    if (/บ่าย\s*2(?!\d)|บ่ายสอง|(?<!\d)2\s*โมงเย็น|(?<!\d)14\s*(?:น\.?|นาฬิกา|โมง)(?!\d)/.test(cleanTimeMsg)) return '14:00';
+    if (/บ่าย\s*3(?!\d)|บ่ายสาม|(?<!\d)3\s*โมงเย็น|(?<!\d)15\s*(?:น\.?|นาฬิกา|โมง)(?!\d)/.test(cleanTimeMsg)) return '15:00';
+    return null;
+  }
+
   function runLocalThaiBookingFallback(text) {
-    const msg = text.trim();
+    const msg = String(text || '').trim();
+    const lower = msg.toLowerCase();
+    const todayStr = formatDateKey(new Date());
+    const MAPS_URL =
+      'https://www.google.com/maps/place/%E0%B8%88%E0%B8%B8%E0%B8%99%E0%B9%83%E0%B8%88+%E0%B8%84%E0%B8%A5%E0%B8%B4%E0%B8%99%E0%B8%B4%E0%B8%81+-+JuneJai+Clinic/@17.6072577,100.0721507,18.28z/data=!4m6!3m5!1s0x30df2f00252bc4fb:0xa65bf06faf611ae!8m2!3d17.6072954!4d100.0730054!16s%2Fg%2F11ydqsk42b?authuser=0&entry=ttu&g_ep=EgoyMDI2MTAyMC4wIKXMDSoASAFQAw%3D%3D';
+
     if (msg === 'รีเซ็ต' || msg === 'เริ่มใหม่') {
       localAiDraft = {};
       return {
         replyText:
-          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 เลือกรูปแบบบริการที่ต้องการจองได้เลยครับ:\n' +
+          'เริ่มบทสนทนาใหม่เรียบร้อยครับ 🌸 เลือกรูปแบบบริการที่ต้องการจอง หรือพิมพ์คำถามได้เลยครับ:\n' +
+          '• ปรึกษาที่คลินิก (45 นาที ชำระที่คลินิก)\n' +
           '• ปรึกษาออนไลน์ 30 นาที (500 บาท)\n' +
           '• ปรึกษาออนไลน์ 60 นาที (900 บาท)\n' +
-          '• พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)\n' +
-          '• เข้าพบที่คลินิก (45 นาที)'
+          '• พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)'
       };
     }
-    const openDays = getLocalOpenDays(10);
-    const availStr = openDays.slice(0, 4).map(d => `• ${d.thaiDate} (${d.date}): ว่าง ${d.availableTimes.join(', ')} น.`).join('\n');
 
-    if (/เช็ก.*ว่าง|วัน.*ว่าง|รอบ.*ว่าง/.test(msg) && !/จอง/.test(msg) && !localAiDraft.expected) {
+    // 0. Crisis Safety Check (highest priority, preserves localAiDraft)
+    if (/ฆ่าตัวตาย|ไม่อยากอยู่แล้ว|ไม่อยากมีชีวิต|อยากตาย|ทำร้ายตัวเอง|กรีดแขน|จบชีวิต/.test(msg)) {
       return {
         replyText:
-          `🗓️ ตารางวันเวลาว่างล่าสุดของ จุนใจ คลินิก:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}\n\n` +
-          `💰 ค่าใช้จ่ายรับคำปรึกษาออนไลน์:\n• ออนไลน์ 30 นาที = 500 บาท\n• ออนไลน์ 60 นาที = 900 บาท\n• พิมพ์แชท พูดคุยทางไลน์ = 450 บาท / 1 ชั่วโมง\n• เข้าพบที่คลินิก = 45 นาที`
+          'ผมรับรู้ได้ว่าตอนนี้คุณกำลังแบกรับความเจ็บปวดอย่างมากนะครับ และความปลอดภัยของคุณสำคัญที่สุด 🌸\n\n' +
+          'หากตอนนี้รู้สึกไม่ปลอดภัยหรือมีความคิดอยากทำร้ายตัวเอง ขอให้ติดต่อผู้เชี่ยวชาญเร่งด่วนทันทีครับ:\n' +
+          '• 🆘 สายด่วนสุขภาพจิต กรมสุขภาพจิต: โทร 1323 (ฟรี ตลอด 24 ชั่วโมง)\n' +
+          '• 💬 สมาคมสะมาริตันส์แห่งประเทศไทย: โทร 02-113-6789\n' +
+          '• 📞 โทรสายตรง จุนใจ คลินิก: 080-479-5449\n\n' +
+          'คุณไม่ได้อยู่ลำพังนะครับ หากมีคนใกล้ชิดอยู่ใกล้ๆ ขอให้อยู่ร่วมกับเขาก่อนในตอนนี้ครับ'
       };
     }
 
-    if (localAiDraft.awaitingConfirm && /^(ยืนยัน|ตกลง|ใช่|ครับ|ค่ะ|ok)/i.test(msg)) {
-      const svc = getClientServiceInfo(localAiDraft.serviceType);
-      const [hh, mm] = localAiDraft.time.split(':').map(Number);
-      const totalM = hh * 60 + mm + svc.durationMinutes;
-      const endTime = `${String(Math.floor(totalM / 60) % 24).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
-      const code = `JJ-${localAiDraft.date.replace(/-/g, '')}-${Math.floor(10 + Math.random() * 89)}`;
-      const created = {
-        id: 'JJ-AI-' + Date.now(),
-        code,
-        date: localAiDraft.date,
-        time: localAiDraft.time,
-        endTime,
-        serviceType: svc.code,
-        durationMinutes: svc.durationMinutes,
-        priceThb: svc.priceThb,
-        paymentStatus: svc.isPaidOnline ? 'unpaid' : 'not_required',
-        clientType: 'new',
-        name: localAiDraft.name,
-        phone: localAiDraft.phone,
-        lineId: localAiDraft.lineId || '-',
-        notes: localAiDraft.notes,
-        aiSummary: buildLocalCaseSummary({ notes: localAiDraft.notes }),
-        status: 'pending',
-        source: 'web_ai',
-        createdAt: new Date().toISOString()
-      };
-      state.appointments.push(created);
-      saveState(state);
-      localAiDraft = {};
-      renderCalendar();
-      renderSelectedDateSlots();
-      if (isAdminLoggedIn()) renderAdminDashboard();
-      return {
-        bookingCreated: created,
-        lineShareUrl: `https://line.me/R/ti/p/~junejaiclinic?text=${encodeURIComponent(`แจ้งรหัสคิว ${created.code} (${created.name} • ${svc.shortLabel}) รอเจ้าหน้าที่ยืนยันครับ`)}`,
-        replyText: `✅ AI บันทึกคำขอจองคิวลงตารางเว็บไซต์เรียบร้อยแล้วครับ!\n📌 รหัสคิว: ${created.code}\n🛎️ บริการ: ${svc.label}\n⏳ สถานะ: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด\n🗓️ วันที่ ${created.date} เวลา ${created.time}-${created.endTime} น.`
-      };
+    const openDays = getLocalOpenDays(10);
+    const availStr = openDays
+      .slice(0, 5)
+      .map(d => `• ${d.thaiDate} (${d.date}): ว่าง ${d.availableTimes.join(', ')} น.`)
+      .join('\n');
+
+    // Helper: extract customer phone & LINE ID (preserving (?<!ออน) and excluding prices/durations/times/dates)
+    const rawPhoneMatch = msg.match(/(0\d{1,2})[-\s]?(\d{3})[-\s]?(\d{3,4})/);
+    const extractedPhone = rawPhoneMatch ? `${rawPhoneMatch[1]}${rawPhoneMatch[2]}${rawPhoneMatch[3]}` : null;
+    const customerPhone =
+      extractedPhone && !(extractedPhone === '0804795449' && /คลินิก|พร้อมเพย์|โอน/.test(msg))
+        ? extractedPhone
+        : null;
+
+    const customerLineId = detectLocalCustomerLineId(msg);
+
+    // 1. Handle awaitingConfirm (with strict re-validation of calendar date, past date, operating rules & slot availability)
+    if (localAiDraft.awaitingConfirm) {
+      if (/^(ยืนยัน|ตกลง|โอเค|ใช่|ถูกต้อง|ครับ|ค่ะ|ok|จองเลย)/i.test(msg) || /ยืนยันการจอง|ยืนยันครับ|ยืนยันค่ะ|^ยืนยัน$/.test(msg)) {
+        const [cy, cm, cd] = String(localAiDraft.date || '').split('-').map(Number);
+        if (!isValidLocalCalendarDate(cy, cm, cd) || localAiDraft.date < todayStr) {
+          delete localAiDraft.date;
+          delete localAiDraft.time;
+          localAiDraft.awaitingConfirm = false;
+          localAiDraft.expected = 'date';
+          return {
+            replyText: `ขออภัยครับ วันที่เลือกไม่ถูกต้องหรือเป็นวันที่ผ่านมาแล้ว 🙏 กรุณาเลือกวันใหม่จากตารางว่างครับ:\n${availStr}`
+          };
+        }
+        const confirmDt = parseDateKey(localAiDraft.date);
+        const confirmRules = getOperatingRulesForDate(confirmDt);
+        if (confirmRules.isClosed) {
+          delete localAiDraft.date;
+          delete localAiDraft.time;
+          localAiDraft.awaitingConfirm = false;
+          localAiDraft.expected = 'date';
+          return {
+            replyText: `ขออภัยครับ วันที่ ${formatThaiFullDate(confirmDt)} คลินิกปิดทำการ (${confirmRules.reason}) 🙏 กรุณาเลือกวันอื่นจากตารางว่างครับ:\n${availStr}`
+          };
+        }
+        const isAllowedSlot = confirmRules.slots.some(s => s.time === localAiDraft.time);
+        if (!isAllowedSlot || getSlotStatus(localAiDraft.date, localAiDraft.time) !== 'available') {
+          const badT = localAiDraft.time;
+          delete localAiDraft.time;
+          localAiDraft.awaitingConfirm = false;
+          localAiDraft.expected = 'time';
+          const remTimes = confirmRules.slots
+            .filter(s => getSlotStatus(localAiDraft.date, s.time) === 'available')
+            .map(s => s.time);
+          return {
+            replyText:
+              `ขออภัยครับ รอบเวลา ${badT} น. ของวันที่ ${formatThaiFullDate(confirmDt)} ไม่ว่างแล้วครับ\n` +
+              (remTimes.length > 0
+                ? `รอบที่ยังว่างในวันนี้คือ: ${remTimes.join(', ')} น. เลือกรอบไหนดีครับ?`
+                : `วันนี้คิวเต็มแล้วครับ วันอื่นที่ยังว่าง:\n${availStr}`)
+          };
+        }
+
+        const svc = getClientServiceInfo(localAiDraft.serviceType);
+        const [hh, mm] = localAiDraft.time.split(':').map(Number);
+        const totalM = hh * 60 + mm + svc.durationMinutes;
+        const endTime = `${String(Math.floor(totalM / 60) % 24).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
+        const code = `JJ-${localAiDraft.date.replace(/-/g, '')}-${Math.floor(10 + Math.random() * 89)}`;
+        const created = {
+          id: 'JJ-AI-' + Date.now(),
+          code,
+          date: localAiDraft.date,
+          time: localAiDraft.time,
+          endTime,
+          serviceType: svc.code,
+          durationMinutes: svc.durationMinutes,
+          priceThb: svc.priceThb,
+          paymentStatus: svc.isPaidOnline ? 'unpaid' : 'not_required',
+          clientType: localAiDraft.clientType || 'new',
+          name: localAiDraft.name,
+          phone: localAiDraft.phone,
+          lineId: localAiDraft.lineId || '-',
+          notes: localAiDraft.notes,
+          aiSummary: buildLocalCaseSummary({ notes: localAiDraft.notes }),
+          status: 'pending',
+          source: 'web_ai',
+          createdAt: new Date().toISOString()
+        };
+        state.appointments.push(created);
+        saveState(state);
+        localAiDraft = {};
+        renderCalendar();
+        renderSelectedDateSlots();
+        if (isAdminLoggedIn()) renderAdminDashboard();
+        return {
+          bookingCreated: created,
+          lineShareUrl: `https://line.me/R/ti/p/~junejaiclinic?text=${encodeURIComponent(`แจ้งรหัสคิว ${created.code} (${created.name} • ${svc.shortLabel}) รอเจ้าหน้าที่ยืนยันครับ`)}`,
+          replyText: `✅ AI บันทึกคำขอจองคิวลงตารางเว็บไซต์เรียบร้อยแล้วครับ!\n📌 รหัสคิว: ${created.code}\n🛎️ บริการ: ${svc.label}\n⏳ สถานะ: รอเจ้าหน้าที่คลินิกยืนยันการลงนัด\n🗓️ วันที่ ${created.date} เวลา ${created.time}-${created.endTime} น.`
+        };
+      }
+      if (/^(ยกเลิก|ไม่เอา|เปลี่ยนใหม่|เริ่มใหม่)/.test(msg)) {
+        localAiDraft = {};
+        return {
+          replyText: 'ยกเลิกร่างการจองเดิมเรียบร้อยครับ 🌸 หากต้องการเริ่มจองใหม่ พิมพ์รูปแบบบริการหรือวัน-เวลาที่สะดวกได้เลยครับ'
+        };
+      }
     }
 
-    if (/ออนไลน์\s*30|30\s*นาที|500/.test(msg)) localAiDraft.serviceType = 'online_30';
-    else if (/ออนไลน์\s*60|60\s*นาที|900/.test(msg)) localAiDraft.serviceType = 'online_60';
-    else if (/พิม.*แชท|แชท.*ไลน์|พูดคุยทางไลน์|450|แชท/.test(msg)) localAiDraft.serviceType = 'online_chat';
-    else if (/คลินิก|เข้าพบ/.test(msg)) localAiDraft.serviceType = 'in_clinic';
+    // 2. General FAQ / Q&A Intent Handler (does NOT clear localAiDraft, and respects expected === 'notes'!)
+    const hasExplicitBookingVerb =
+      !/โทรจองยังไง|จองยังไง|วิธีจอง|จองได้ไหม/.test(msg) &&
+      (/ต้องการจอง|อยากจอง|ขอจอง|จองคิว|จองรอบ|จองออนไลน์|จองเข้า|จองคลินิก|จองพิมพ์แชท|จองพิมแชท|จองแชท|จองวัน|จองพรุ่งนี้|จองวันนี้|จองมะรืน|นัดคิว|นัดหมาย|ลงคิว|ทำนัด/.test(msg) ||
+        /(?:^|\s|ครับ|ค่ะ|คับ|จ้า)จอง(?:\s|$|ออนไลน์|คลินิก|เข้า|แชท|พิม|วัน|พรุ่งนี้|วันนี้|เสาร์)/.test(msg));
+    const isQuestionTone = /ไหม|มั้ย|หรือเปล่า|ยังไง|อย่างไร|เท่าไหร่|เท่าไร|กี่บาท|กี่โมง|วันไหน|ที่ไหน|อะไรบ้าง|ได้บ้าง|\?/.test(msg);
+    const hasParsedLocalTime = Boolean(parseLocalTimeFromText(msg));
+    const allowFaqNow =
+      localAiDraft.expected !== 'notes' ||
+      isQuestionTone ||
+      /^(?:ขอถาม|สอบถาม|ราคา|ค่าบริการ|เวลาทำการ|คลินิกอยู่|ที่อยู่คลินิก|ขอแผนที่|พร้อมเพย์|เลขบัญชีคลินิก|เบอร์คลินิก|ขอเบอร์|เลื่อนคิว|เช็กคิว|สายด่วน|1323)/.test(msg);
 
-    const iso = msg.match(/\b(202\d-\d{2}-\d{2})\b/);
-    if (iso) localAiDraft.date = iso[1];
-    else if (msg.includes('วันนี้') && openDays[0]) localAiDraft.date = openDays[0].date;
-    else if (msg.includes('พรุ่งนี้') && openDays[0]) localAiDraft.date = openDays[0].date;
+    const hasActiveDraft = Boolean(localAiDraft.serviceType || localAiDraft.date || localAiDraft.expected || localAiDraft.awaitingConfirm);
+    const resumeHint = localAiDraft.awaitingConfirm
+      ? '\n\n💡 ข้อมูลคำขอจองของคุณยังอยู่ครบครับ พิมพ์ "ยืนยัน" เพื่อบันทึกคิวได้เลยครับ'
+      : hasActiveDraft
+      ? '\n\n💡 ข้อมูลการจองเดิมยังเก็บไว้ให้ครับ สามารถพิมพ์ข้อมูลขั้นตอนถัดไปต่อได้เลยครับ'
+      : '\n\nสนใจจองคิวรูปแบบไหน หรือสอบถามเพิ่มเติม พิมพ์บอกได้เลยครับ 🌸';
 
-    const tm = msg.match(/\b(0?[9]|1[0-9]):00\b/);
-    if (tm) localAiDraft.time = `${String(Number(tm[1])).padStart(2, '0')}:00`;
-    else if (/6\s*โมงเย็น/.test(msg)) localAiDraft.time = '18:00';
-    else if (/ทุ่ม/.test(msg)) localAiDraft.time = '19:00';
+    if (allowFaqNow) {
+      if (
+        /ราคา|ค่าบริการ|ค่าใช้จ่าย|ค่ารักษา|ค่าปรึกษา|เท่าไหร่|เท่าไร|กี่บาท|แพ็กเกจ|แพ็คเกจ|มีแบบไหนบ้าง|มีบริการอะไรบ้าง|อัตราค่าบริการ/.test(msg) &&
+        !hasExplicitBookingVerb
+      ) {
+        return {
+          replyText:
+            '💰 อัตราค่าบริการ จุนใจ คลินิก (JuneJai Clinic) มี 4 รูปแบบครับ:\n' +
+            '1️⃣ 🏥 ปรึกษาที่คลินิก (45 นาที) — ชำระค่าบริการที่คลินิก\n' +
+            '2️⃣ 💻 ปรึกษาออนไลน์ 30 นาที — ราคา 500 บาท\n' +
+            '3️⃣ 🌸 ปรึกษาออนไลน์ 60 นาที — ราคา 900 บาท\n' +
+            '4️⃣ 💬 พิมพ์แชท พูดคุยทางไลน์ — ราคา 450 บาท / 1 ชั่วโมง\n\n' +
+            '📌 บริการออนไลน์โอนชำระผ่านพร้อมเพย์ 080-479-5449 (จุนใจ คลินิก) และส่งสลิปทาง LINE: junejaiclinic เพื่อให้เจ้าหน้าที่ยืนยันนัดครับ' +
+            resumeHint
+        };
+      }
 
-    const ph = msg.match(/(0\d{8,9})/);
-    if (ph) localAiDraft.phone = ph[1];
+      if (/จ่ายเงิน|ชำระเงิน|ชำระค่า|วิธีชำระ|โอนเงิน|โอนยังไง|จ่ายยังไง|พร้อมเพย์|promptpay|เลขบัญชี|บัญชีธนาคาร|บัญชีอะไร|ส่งสลิป|สลิป/i.test(msg)) {
+        return {
+          replyText:
+            '💳 ช่องทางชำระเงิน จุนใจ คลินิก:\n' +
+            '• พร้อมเพย์: 080-479-5449 (จุนใจ คลินิก)\n' +
+            '• ออนไลน์ 30 นาที (500 บาท) / ออนไลน์ 60 นาที (900 บาท) / พิมพ์แชททางไลน์ (450 บาท / 1 ชั่วโมง)\n' +
+            '• หลังโอนแล้ว ส่งภาพสลิปพร้อมรหัสคิวเข้า LINE ID: junejaiclinic เพื่อให้เจ้าหน้าที่กดยืนยันคิวครับ' +
+            resumeHint
+        };
+      }
 
-    const nm = msg.match(/(?:ชื่อ)\s*([ก-๙a-zA-Z]+(?:\s+[ก-๙a-zA-Z]+)?)/);
-    if (nm) localAiDraft.name = nm[1];
-    else if (localAiDraft.expected === 'name' && msg.length >= 2) localAiDraft.name = msg;
-    else if (localAiDraft.expected === 'lineId') localAiDraft.lineId = msg;
-    else if (localAiDraft.expected === 'notes') localAiDraft.notes = msg;
+      if (/อยู่ที่ไหน|อยู่ไหน|ที่อยู่|สถานที่ตั้ง|แผนที่|พิกัด|location|google\s*maps?|เดินทางยังไง|ไปยังไง|ซอยประภัสสร|ซอย|อุตรดิตถ์/i.test(msg)) {
+        return {
+          replyText:
+            '📍 ที่ตั้ง จุนใจ คลินิก (JuneJai Clinic):\n' +
+            '141/1 ม.1 ซอย ประภัสสร ถ.บรมอาสน์ ต.ท่าเสา อ.เมือง จ.อุตรดิตถ์ 53000\n\n' +
+            `🗺️ แผนที่ Google Maps:\n${MAPS_URL}\n` +
+            '📞 โทรสอบถามเส้นทาง: 080-479-5449' +
+            resumeHint
+        };
+      }
+
+      if (
+        /เลื่อนคิว|เลื่อนนัด|ขอเลื่อน|เช็กคิว|เช็คคิว|ตรวจสอบคิว|เช็กสถานะ|สถานะคิว|ยืนยันเอง|กดยืนยันนัด|ใครยืนยัน/.test(msg) ||
+        (!localAiDraft.awaitingConfirm && /ยกเลิกคิว|ยกเลิกนัด/.test(msg))
+      ) {
+        return {
+          replyText:
+            '🔍 การตรวจสอบสถานะคิว / ขอเลื่อนนัด:\n' +
+            '• กดปุ่ม "🔍 ตรวจสอบ / เลื่อนคิว" ด้านบนของหน้าเว็บไซต์ แล้วกรอกรหัสคิว (JJ-...) คู่กับเบอร์โทรศัพท์ได้เลยครับ\n' +
+            '• ⏳ เฉพาะเจ้าหน้าที่คลินิกเท่านั้นที่เป็นผู้กดยืนยันนัดหมาย (ทุกคำขอจองและคำขอเลื่อนคิวจะมีสถานะรอเจ้าหน้าที่ยืนยันเสมอ ลูกค้าไม่สามารถกดยืนยันเองได้ครับ)' +
+            resumeHint
+        };
+      }
+
+      if (
+        (/เวลาทำการ|เปิดกี่โมง|ปิดกี่โมง|เปิดวันไหน|ปิดวันไหน|วันหยุด|นักขัตฤกษ์|เช็ก.*ว่าง|เช็ค.*ว่าง|รอบ.*ว่าง|คิว.*ว่าง|ว่างวันไหน/.test(msg) ||
+          (/วันอาทิตย์|วันเสาร์/.test(msg) && (isQuestionTone || (!hasExplicitBookingVerb && !hasParsedLocalTime && localAiDraft.expected !== 'date')))) &&
+        !hasExplicitBookingVerb
+      ) {
+        return {
+          replyText:
+            '⏰ เวลาทำการ จุนใจ คลินิก:\n' +
+            '• จันทร์ – ศุกร์: 18:00 – 20:00 น. (รอบ 18:00, 19:00 น.)\n' +
+            '• วันเสาร์: 09:00 – 16:00 น. (รอบ 09:00, 10:00, 11:00, 13:00, 14:00, 15:00 น.)\n' +
+            '• วันอาทิตย์ และวันหยุดนักขัตฤกษ์ไทย: ปิดทำการอัตโนมัติ\n\n' +
+            `🗓️ ตารางวันเวลาว่างล่าสุด:\n${availStr || 'ไม่มีรอบว่างในช่วงนี้'}` +
+            resumeHint
+        };
+      }
+
+      const isProvidingOwnContact =
+        Boolean(customerPhone) ||
+        Boolean(customerLineId) ||
+        (localAiDraft.expected === 'lineId' && !isQuestionTone && !/คลินิก/.test(msg)) ||
+        (localAiDraft.expected === 'phone' && !isQuestionTone && !/คลินิก/.test(msg));
+
+      if (
+        !isProvidingOwnContact &&
+        !hasExplicitBookingVerb &&
+        (/เบอร์โทร|เบอร์คลินิก|ขอเบอร์|โทรจอง|ติดต่อคลินิก|ติดต่อยังไง|ช่องทางติดต่อ|แอดไลน์|ขอไลน์|ไลน์คลินิก|facebook|เฟซบุ๊ก/i.test(msg) ||
+          (/(?:^|\s)(?:โทร|ติดต่อ|ไลน์|line\s*id)(?:\s|$|\?)/i.test(msg) && !/พิมพ์แชท|คุยไลน์|450/.test(msg)))
+      ) {
+        return {
+          replyText:
+            '📱 ช่องทางติดต่อ จุนใจ คลินิก:\n' +
+            '• 📞 โทรสายตรง / โทรจองคิว: 080-479-5449\n' +
+            '• 💬 LINE คลินิก: junejaiclinic (https://line.me/R/ti/p/~junejaiclinic)' +
+            resumeHint
+        };
+      }
+
+      if (
+        /ปรึกษาอะไรได้บ้าง|ปรึกษาเรื่องอะไร|จ่ายยาไหม|จ่ายยามั้ย|มียาไหม|จ่ายยา|สายด่วน|1323|ฉุกเฉิน/.test(msg) ||
+        (/รับฟัง|ซึมเศร้า|เครียด|นอนไม่หลับ|วิตกกังวล|(?:^|\s)ยา(?:\s|ไหม|มั้ย|$)/.test(msg) &&
+          !hasExplicitBookingVerb &&
+          localAiDraft.expected !== 'notes' &&
+          (isQuestionTone || (!localAiDraft.serviceType && !localAiDraft.expected)))
+      ) {
+        return {
+          replyText:
+            '🌿 จุนใจ คลินิก เป็นพื้นที่ปลอดภัย รับฟังโดยไม่ตัดสิน ให้คำปรึกษาเรื่องความเครียด ภาวะหมดไฟ การนอนไม่หลับ อารมณ์เศร้า/ซึมเศร้า ความวิตกกังวล และความสัมพันธ์ครับ\n' +
+            '• บริการออนไลน์และแชทเน้นการรับฟังและให้คำปรึกษาเชิงจิตวิทยา (ไม่สั่งจ่ายยาผ่านแชท) สอบถามเพิ่มเติมโทร 080-479-5449 หรือ LINE: junejaiclinic\n' +
+            '• 🆘 กรณีฉุกเฉินเร่งด่วน: สายด่วนสุขภาพจิต โทร 1323 (ฟรี 24 ชม.)' +
+            resumeHint
+        };
+      }
+
+      if (/^(ขอบคุณ|ขอบใจ|ขอบพระคุณ|thank\s*you|thanks)/i.test(msg) && !msg.includes('ยืนยัน')) {
+        return {
+          replyText: 'ด้วยความยินดีครับ 🌸 ขอบคุณที่ไว้วางใจ จุนใจ คลินิก หากต้องการสอบถามหรือนัดหมายเพิ่มเติม พิมพ์บอกได้เสมอนะครับ ♥'
+        };
+      }
+
+      if (
+        (/^(?:สวัสดี|หวัดดี|ดีครับ|ดีค่ะ|ดีคับ|ดีจ้า)/.test(msg) ||
+          /^(?:hello|hi|hey)(?![a-z])/i.test(lower) ||
+          /(?:ขอสอบถาม|สอบถามหน่อย|ถามหน่อย|รบกวนสอบถาม)/.test(msg) ||
+          (/แชทถาม|สอบถามทางไลน์|ทักถาม/.test(msg) && !hasExplicitBookingVerb)) &&
+        !hasExplicitBookingVerb &&
+        !hasParsedLocalTime
+      ) {
+        return {
+          replyText:
+            'สวัสดีครับ ยินดีต้อนรับสู่ จุนใจ คลินิก 🌸\n' +
+            'สามารถพิมพ์สอบถามเรื่อง ราคา, เวลาทำการ, ที่อยู่/แผนที่, การโอนชำระ/เลื่อนคิว หรือพิมพ์รูปแบบบริการเพื่อจองคิวได้เลยครับ:\n' +
+            '• เข้าคลินิก (45 นาที ชำระที่คลินิก)\n' +
+            '• ออนไลน์ 30 นาที (500 บาท)\n' +
+            '• ออนไลน์ 60 นาที (900 บาท)\n' +
+            '• พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)'
+        };
+      }
+    }
+
+    if (localAiDraft.awaitingConfirm) {
+      localAiDraft.awaitingConfirm = false;
+    }
+
+    // 3. Entity extraction for booking (including numeric 1-4 selection!)
+    const canUpdateService =
+      !localAiDraft.serviceType ||
+      localAiDraft.expected === 'serviceType' ||
+      /เปลี่ยนบริการ|เปลี่ยนแบบ|เอาแบบ|จองแบบ|ต้องการจอง/.test(msg);
+
+    let askedAmbiguousOnline = false;
+    if (canUpdateService) {
+      if (localAiDraft.expected === 'serviceType' && !localAiDraft.pendingOnlineChoice && /^[1-4]$/.test(msg)) {
+        const map = { '1': 'in_clinic', '2': 'online_30', '3': 'online_60', '4': 'online_chat' };
+        localAiDraft.serviceType = map[msg];
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (localAiDraft.expected === 'serviceType' && localAiDraft.pendingOnlineChoice && /^[1-3]$/.test(msg)) {
+        const map = { '1': 'online_30', '2': 'online_60', '3': 'online_chat' };
+        localAiDraft.serviceType = map[msg];
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (/ออนไลน์\s*30|30\s*นาที|(?<!\d)500(?!\d)|ครึ่งชั่วโมง/.test(msg)) {
+        localAiDraft.serviceType = 'online_30';
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (/ออนไลน์\s*60|60\s*นาที|(?<!\d)900(?!\d)/.test(msg)) {
+        localAiDraft.serviceType = 'online_60';
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (
+        !/แชทถาม|แชทสอบถาม|สอบถามทางไลน์|ทักทางไลน์|ติดต่อทางไลน์|ส่งสลิปทางไลน์/.test(msg) &&
+        (/พิมพ์แชท|พิมแชท|แชทไลน์|คุยไลน์|พูดคุยทางไลน์|ปรึกษาทางไลน์|แบบแชท|จองแชท|(?<!\d)450(?!\d)/.test(msg) ||
+          (localAiDraft.expected === 'serviceType' && /^(?:แชท|ทางไลน์)$/.test(msg)))
+      ) {
+        localAiDraft.serviceType = 'online_chat';
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (
+        /เข้าคลินิก|ที่คลินิก|ไปคลินิก|เข้าพบ|ตัวต่อตัว|พบหมอ/.test(msg) ||
+        (localAiDraft.expected === 'serviceType' && /^คลินิก(?:ครับ|ค่ะ)?$/.test(msg))
+      ) {
+        localAiDraft.serviceType = 'in_clinic';
+        localAiDraft.pendingOnlineChoice = false;
+      } else if (/ออนไลน์/.test(msg)) {
+        askedAmbiguousOnline = true;
+        localAiDraft.pendingOnlineChoice = true;
+      }
+    }
+
+    // Date extraction (validates real calendar date, rejects past dates, supports tomorrow/weekdays/DD/MM)
+    const canUpdateDate =
+      !localAiDraft.date ||
+      localAiDraft.expected === 'date' ||
+      localAiDraft.expected === 'serviceType' ||
+      /เปลี่ยนวัน|แก้วัน|เลื่อนเป็น|จองวัน|นัดวัน/.test(msg);
+
+    if (canUpdateDate) {
+      let candidateDate = null;
+      const iso = msg.match(/(?<!\d)(2\d{3})-(\d{1,2})-(\d{1,2})(?!\d)/);
+      if (iso) {
+        let yr = Number(iso[1]);
+        if (yr >= 2400) yr -= 543;
+        const mo = Number(iso[2]);
+        const da = Number(iso[3]);
+        if (isValidLocalCalendarDate(yr, mo, da)) {
+          candidateDate = `${yr}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+        }
+      } else if (msg.includes('มะรืน')) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() + 2);
+        candidateDate = formatDateKey(dt);
+      } else if (msg.includes('พรุ่งนี้')) {
+        const dt = new Date();
+        dt.setDate(dt.getDate() + 1);
+        candidateDate = formatDateKey(dt);
+      } else if (msg.includes('วันนี้')) {
+        candidateDate = todayStr;
+      } else {
+        const slash = msg.match(/(?<!\d)(\d{1,2})\/(\d{1,2})(?:\/(25\d{2}|20\d{2}|6[7-9]|7\d|2[4-9]))?(?!\d)/);
+        if (slash) {
+          const da = Number(slash[1]);
+          const mo = Number(slash[2]);
+          const nowDt = new Date();
+          const baseYr = nowDt.getFullYear();
+          const baseMo = nowDt.getMonth() + 1;
+          let yr = slash[3] ? Number(slash[3]) : baseYr;
+          if (yr >= 2400) yr -= 543;
+          else if (yr < 100) yr = yr >= 55 ? 2500 + yr - 543 : 2000 + yr;
+          if (isValidLocalCalendarDate(yr, mo, da)) {
+            let cand = `${yr}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+            if (!slash[3] && cand < todayStr && baseMo - mo >= 3 && isValidLocalCalendarDate(yr + 1, mo, da)) {
+              cand = `${yr + 1}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+            }
+            candidateDate = cand;
+          }
+        } else {
+          const wdays = [
+            { dow: 1, re: /วันจันทร์|จันทร์/ },
+            { dow: 2, re: /วันอังคาร|อังคาร/ },
+            { dow: 3, re: /วันพุธ|พุธ/ },
+            { dow: 4, re: /วันพฤหัสบดี|วันพฤหัส|พฤหัสบดี|พฤหัส/ },
+            { dow: 5, re: /วันศุกร์|ศุกร์/ },
+            { dow: 6, re: /วันเสาร์|เสาร์/ },
+            { dow: 0, re: /วันอาทิตย์|อาทิตย์นี้|^\s*อาทิตย์\s*$/ }
+          ];
+          for (const w of wdays) {
+            if (w.re.test(msg)) {
+              const dt = new Date();
+              const diff = (w.dow - dt.getDay() + 7) % 7;
+              dt.setDate(dt.getDate() + diff);
+              candidateDate = formatDateKey(dt);
+              break;
+            }
+          }
+        }
+      }
+
+      if (candidateDate) {
+        if (candidateDate < todayStr) {
+          delete localAiDraft.date;
+          localAiDraft.expected = 'date';
+          return {
+            replyText: `ขออภัยครับ วันที่ ${formatThaiFullDate(parseDateKey(candidateDate))} เป็นวันที่ผ่านมาแล้วครับ 🙏\nกรุณาเลือกวันตั้งแต่วันนี้เป็นต้นไปจากตารางว่างครับ:\n${availStr}`
+          };
+        }
+        const dtObj = parseDateKey(candidateDate);
+        const rules = getOperatingRulesForDate(dtObj);
+        if (rules.isClosed) {
+          delete localAiDraft.date;
+          localAiDraft.expected = 'date';
+          return {
+            replyText: `ขออภัยครับ วันที่ ${formatThaiFullDate(dtObj)} คลินิกปิดทำการ (${rules.reason}) 🙏\n\nวันว่างที่เปิดรับจองใกล้ที่สุด:\n${availStr}`
+          };
+        }
+        localAiDraft.date = candidateDate;
+      }
+    }
+
+    // Time extraction & slot validation
+    const canUpdateTime =
+      !localAiDraft.time ||
+      localAiDraft.expected === 'time' ||
+      localAiDraft.expected === 'date' ||
+      localAiDraft.expected === 'serviceType' ||
+      /เปลี่ยนเวลา|แก้เวลา|รอบเวลา/.test(msg);
+
+    if (canUpdateTime) {
+      const candidateTime = parseLocalTimeFromText(msg);
+      if (candidateTime) {
+        if (localAiDraft.date) {
+          const dtObj = parseDateKey(localAiDraft.date);
+          const rules = getOperatingRulesForDate(dtObj);
+          const validSlot = rules.slots.some(s => s.time === candidateTime) && getSlotStatus(localAiDraft.date, candidateTime) === 'available';
+          if (!validSlot) {
+            delete localAiDraft.time;
+            localAiDraft.expected = 'time';
+            const availOnDay = rules.slots
+              .filter(s => getSlotStatus(localAiDraft.date, s.time) === 'available')
+              .map(s => s.time);
+            return {
+              replyText:
+                `ขออภัยครับ วันที่ ${formatThaiFullDate(dtObj)} รอบเวลา ${candidateTime} น. ไม่ว่างหรือไม่มีในตารางครับ\n` +
+                (availOnDay.length > 0
+                  ? `รอบที่ยังว่างในวันนี้คือ: ${availOnDay.join(', ')} น. เลือกรอบไหนดีครับ?`
+                  : `วันนี้คิวเต็มแล้วครับ วันอื่นที่ยังว่าง:\n${availStr}`)
+            };
+          }
+        }
+        localAiDraft.time = candidateTime;
+      }
+    }
+
+    if (customerPhone) localAiDraft.phone = customerPhone;
+    if (customerLineId) localAiDraft.lineId = customerLineId;
+
+    const extractedLocalName = extractLocalCustomerName(msg, localAiDraft.expected);
+    if (extractedLocalName) localAiDraft.name = extractedLocalName;
+
+    if (localAiDraft.expected === 'lineId' && !customerLineId) {
+      if (/^(ไม่มี|-|ไม่ใช้|ไม่มีครับ|ไม่มีค่ะ)$/.test(msg)) localAiDraft.lineId = '-';
+      else if (isValidLocalLineId(msg)) localAiDraft.lineId = msg;
+    } else if (localAiDraft.expected === 'notes' && msg.length >= 3) {
+      localAiDraft.notes = msg;
+    }
 
     if (!localAiDraft.serviceType) {
       localAiDraft.expected = 'serviceType';
+      if (askedAmbiguousOnline || localAiDraft.pendingOnlineChoice) {
+        return {
+          replyText:
+            'สำหรับการปรึกษาออนไลน์ของ จุนใจ คลินิก มี 3 รูปแบบให้เลือกครับ 🌸 ต้องการจองแบบไหนดีครับ?\n' +
+            '1️⃣ พิมพ์ "ออนไลน์ 30 นาที" — ราคา 500 บาท\n' +
+            '2️⃣ พิมพ์ "ออนไลน์ 60 นาที" — ราคา 900 บาท\n' +
+            '3️⃣ พิมพ์ "พิมพ์แชทไลน์" — พิมพ์แชท พูดคุยทางไลน์ (450 บาท / 1 ชั่วโมง)'
+        };
+      }
       return {
         replyText:
           'ต้องการจองรับคำปรึกษารูปแบบไหนครับ?\n' +
-          '1️⃣ พิมพ์ "ออนไลน์ 30 นาที" (ราคา 500 บาท)\n' +
-          '2️⃣ พิมพ์ "ออนไลน์ 60 นาที" (ราคา 900 บาท)\n' +
-          '3️⃣ พิมพ์ "พิมพ์แชทไลน์ 450" (ราคา 450 บาท / 1 ชั่วโมง)\n' +
-          '4️⃣ พิมพ์ "เข้าคลินิก" (45 นาที ชำระที่คลินิก)'
+          '1️⃣ พิมพ์ "เข้าคลินิก" (45 นาที ชำระที่คลินิก)\n' +
+          '2️⃣ พิมพ์ "ออนไลน์ 30 นาที" (ราคา 500 บาท)\n' +
+          '3️⃣ พิมพ์ "ออนไลน์ 60 นาที" (ราคา 900 บาท)\n' +
+          '4️⃣ พิมพ์ "พิมพ์แชทไลน์ 450" (ราคา 450 บาท / 1 ชั่วโมง)'
       };
     }
     if (!localAiDraft.date) {
@@ -1197,7 +1672,27 @@
     if (!localAiDraft.time) {
       localAiDraft.expected = 'time';
       const dObj = openDays.find(d => d.date === localAiDraft.date);
-      return { replyText: `สะดวกเวลาไหนครับ? (ว่าง: ${dObj ? dObj.availableTimes.join(', ') : '18:00, 19:00'} น.)` };
+      const fallbackTimes = getOperatingRulesForDate(parseDateKey(localAiDraft.date)).slots
+        .filter(s => getSlotStatus(localAiDraft.date, s.time) === 'available')
+        .map(s => s.time);
+      const shownTimes = dObj ? dObj.availableTimes : fallbackTimes;
+      return { replyText: `สะดวกเวลาไหนครับ? (ว่าง: ${shownTimes.length ? shownTimes.join(', ') : '18:00, 19:00'} น.)` };
+    }
+    // Validate combined date+time if time was entered before date
+    {
+      const dtObj = parseDateKey(localAiDraft.date);
+      const rules = getOperatingRulesForDate(dtObj);
+      if (!rules.slots.some(s => s.time === localAiDraft.time) || getSlotStatus(localAiDraft.date, localAiDraft.time) !== 'available') {
+        const badT = localAiDraft.time;
+        delete localAiDraft.time;
+        localAiDraft.expected = 'time';
+        const availOnDay = rules.slots
+          .filter(s => getSlotStatus(localAiDraft.date, s.time) === 'available')
+          .map(s => s.time);
+        return {
+          replyText: `ขออภัยครับ รอบเวลา ${badT} น. ของวันที่ ${formatThaiFullDate(dtObj)} ไม่ว่างหรือไม่มีในตารางครับ (รอบที่ว่าง: ${availOnDay.join(', ') || '-'} น.)`
+        };
+      }
     }
     if (!localAiDraft.name) {
       localAiDraft.expected = 'name';
@@ -1247,7 +1742,7 @@
       if (!res.ok) {
         // Fallback to local stateful Thai booking engine if cloud API is not active yet
         const localRes = runLocalThaiBookingFallback(text);
-        typingEl.textContent = localRes.replyText;
+        typingEl.textContent = cleanChatBubbleText(localRes.replyText);
         if (localRes.bookingCreated && aiBookingCreatedCard && aiCreatedCodeText && aiCreatedLineBtn) {
           aiCreatedCodeText.textContent = `✅ บันทึกคิว ${localRes.bookingCreated.code} (รอเจ้าหน้าที่ยืนยัน)`;
           aiCreatedLineBtn.href = localRes.lineShareUrl;
@@ -1256,7 +1751,7 @@
         return;
       }
 
-      typingEl.textContent = data.replyText || 'ยินดีให้บริการครับ';
+      typingEl.textContent = cleanChatBubbleText(data.replyText || 'ยินดีให้บริการครับ');
 
       if (data.bookingCreated) {
         await syncFromCloud();
@@ -1271,7 +1766,7 @@
       }
     } catch (err) {
       const localRes = runLocalThaiBookingFallback(text);
-      typingEl.textContent = localRes.replyText;
+      typingEl.textContent = cleanChatBubbleText(localRes.replyText);
       if (localRes.bookingCreated && aiBookingCreatedCard && aiCreatedCodeText && aiCreatedLineBtn) {
         aiCreatedCodeText.textContent = `✅ บันทึกคิว ${localRes.bookingCreated.code} (รอเจ้าหน้าที่ยืนยัน)`;
         aiCreatedLineBtn.href = localRes.lineShareUrl;
@@ -1449,7 +1944,7 @@
           typingEl.textContent = data.error || 'ไม่สามารถส่งข้อความได้ กรุณาตรวจสอบสถานะรหัสคิวอีกครั้ง';
           return;
         }
-        typingEl.textContent = data.replyText || 'ผมรับฟังอยู่นะครับ';
+        typingEl.textContent = cleanChatBubbleText(data.replyText || 'ผมรับฟังอยู่นะครับ');
         if (data.sessionStatus === 'expired') {
           stopCounselingTimer();
           aiCounselingInput.disabled = true;
