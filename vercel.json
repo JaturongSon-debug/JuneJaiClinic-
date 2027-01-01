@@ -2,6 +2,22 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "trailingSlash": false,
+  "functions": {
+    "api/keepalive.js": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  },
+  "schedules": {
+    "supabase-keepalive": {
+      "schedule": "0 9 */3 * *",
+      "timezone": "Asia/Bangkok",
+      "function": "api/keepalive"
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
